@@ -1,14 +1,43 @@
 """Generates the universal Kaggle training notebook: notebooks/train.ipynb.
 
 Usage: python notebooks/build_train_notebook.py [REPO_SHA]
-Re-run after editing this file so notebooks/train.ipynb stays in sync with it."""
+Re-run after editing this file so notebooks/train.ipynb stays in sync with it.
+
+By default the notebook clones REPO_REF (main) and accepts that clone only when
+the trainer files match the SHA-256 hashes baked into the notebook. That survives
+squash or rebase merges, which rewrite commit SHAs. Pass an optional REPO_SHA
+only when an exact commit pin is required."""
+import hashlib
 import json
 import sys
 from pathlib import Path
 
-SHA = sys.argv[1] if len(sys.argv) > 1 else "62680fbf5618471d40734825e3f2182754f119de"
-REF = "main"
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+TRAINER_FILES = (
+    "bloom/pretrain/telemetry.py",
+    "bloom/pretrain/train.py",
+    "bloom/hf_model_card.py",
+)
+# Blank by default: clone REPO_REF and verify TRAINER_SHA256. A commit pin would
+# not survive squash/rebase merges, which create a new SHA on main.
+DEFAULT_SHA = ""
+SHA = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SHA
+REF = "main"
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+TRAINER_SHA256 = {rel: _sha256_file(ROOT / rel) for rel in TRAINER_FILES}
+CARD_HELPER_SRC = (ROOT / "bloom" / "hf_model_card.py").read_text().replace(
+    "from __future__ import annotations\n\n", ""
+)
 
 _ids = iter(range(10**6))
 
@@ -28,11 +57,13 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 
 **How it works (4 cells):**
 1. **Cell 1 — Setup & Authorization (run first):** Configure your model, session mode, duration, shard dataset (including **exact cursor-resume** vs **`--allow-data-switch`**), tokens (`HF_TOKEN` and optional `BLOOM_TELEMETRY_GITHUB_TOKEN`), live telemetry, and explicit run authorization — before anything is downloaded or executed. Works both **interactively** (widget form with masked token inputs) and in **background Commit mode** (`Save Version -> Save & Run All`, using Kaggle Secrets + Cell 1 defaults without ever hanging).
-2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones the pinned training code to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
+2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones training code whose file hashes match this notebook to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
 3. **Cell 3 — Train & Verify:** Runs bounded DDP fp16 training, sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
 4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, and log. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
 
-**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. Kaggle `westonrosch/bloom-100m-shards-s5`, the public Hugging Face mirror [`InterstellarNerd8760/bloom-shards-s5`](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5), or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. Kaggle `westonrosch/bloom-100m-shards-s5`, the public Hugging Face mirror [`InterstellarNerd8760/bloom-shards-s5`](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5), or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (authenticates the `create_pr=True` upload; it must be able to read the target repo and open a pull request, and does not need write access to that repo's `main` branch) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+
+**Get this notebook into Kaggle:** download [`notebooks/train.ipynb`](https://github.com/InterstellarNerd8760/centauri-bloom/blob/main/notebooks/train.ipynb) from GitHub, then on Kaggle use **Create → Notebook → File → Import Notebook** (or upload the `.ipynb`). There is no separate hosted Bloom training notebook to copy. Attach secrets in the **web editor only**: **Add-ons → Secrets**. The Kaggle CLI/API cannot attach secrets, and `kernel-metadata.json` has no secrets field. After importing, open **Session options** and confirm GPU T4 x2, Internet On, and the shard dataset. **Save & Run All** starts a separate batch session that can sit in Kaggle's queue even when an interactive session starts immediately; this repo cannot control that queue. The editor Internet toggle can also disagree with a previously saved version — trust Session options for the session you are about to run, and Cell 2's internet preflight.
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -48,10 +79,17 @@ CONFIG_PATH = ""               # blank = preset default ("configs/bloom-0.4-200m
 PARENT_SESSION = None          # None = auto-discover newest training/session-*/checkpoints/step-* on HF main (or set e.g. 5)
 PARENT_STEP = None             # None = newest step in that session (or set e.g. 22888)
 REPO_REF = "{REF}"
-REPO_SHA = "{SHA}"
+REPO_SHA = "{SHA}"             # blank = clone REPO_REF and verify trainer file hashes; optional exact commit pin
+TRAINER_SHA256 = {json.dumps(TRAINER_SHA256)}
 
 # ---- 2. Training Budget & Hyperparameters (blank/0 = preset or checkpoint defaults) ----
-TARGET_STEP = 30_518           # stop at this global step (e.g. 30,518 = 2.0B exposures on 0.4); 0 = time-budget only
+# Default TARGET_STEP = 0 and SESSION_TOKEN_BUDGET = 0 trains until TRAIN_HOURS.
+# Set SESSION_TOKEN_BUDGET in this cell before running; Cell 2 converts it with the
+# actual parent step and tokens_per_step. Bloom 0.4 uses 65,536 tokens/step
+# (micro_batch 2 * grad_accum 16 * 2 GPUs * context 1024). Example: 5_000_000.
+# TARGET_STEP still works when you already know the global stop step. Do not set both.
+TARGET_STEP = 0                # 0 = unused when SESSION_TOKEN_BUDGET is set; otherwise stop at this global step
+SESSION_TOKEN_BUDGET = 0       # 0 = unused; otherwise train about this many tokens from the parent checkpoint
 TRAIN_HOURS = 10.2             # training budget from loop start (hours)
 HARD_STOP_HOURS = 10.6         # hard wall-clock stop before Kaggle's 12h cap (leaves time for verify + HF PR)
 TOTAL_TOKENS = 0               # 0 = preset default (4B for 0.4, 3B for 0.3)
@@ -152,6 +190,22 @@ def get_secret(name, fallback_labels=()):
     return ""
 
 
+def resolve_target_step(parent_step, tokens_per_step, target_step, session_token_budget):
+    """Return the global stop step from an optional token budget or TARGET_STEP."""
+    target_step = int(target_step or 0)
+    session_token_budget = int(session_token_budget or 0)
+    if target_step < 0 or session_token_budget < 0:
+        raise ValueError("TARGET_STEP and SESSION_TOKEN_BUDGET must be >= 0")
+    if target_step and session_token_budget:
+        raise ValueError("Set either TARGET_STEP or SESSION_TOKEN_BUDGET, not both")
+    if session_token_budget:
+        if int(tokens_per_step) <= 0:
+            raise ValueError("tokens_per_step must be positive")
+        steps = (session_token_budget + int(tokens_per_step) - 1) // int(tokens_per_step)
+        return int(parent_step) + steps
+    return target_step
+
+
 def _parse_optional_int(raw):
     if raw is None:
         return None
@@ -175,6 +229,7 @@ def get_session_config():
     parent_session = _parse_optional_int(w["parent_session"].value) if w else PARENT_SESSION
     parent_step = _parse_optional_int(w["parent_step"].value) if w else PARENT_STEP
     target_step = int(w["target_step"].value) if w else int(TARGET_STEP)
+    session_token_budget = int(w["session_token_budget"].value) if w else int(SESSION_TOKEN_BUDGET)
     train_hours = float(w["train_hours"].value) if w else float(TRAIN_HOURS)
     hard_stop_hours = float(w["hard_stop_hours"].value) if w else float(HARD_STOP_HOURS)
     shard_dataset = ((w["shard_dataset"].value if w else SHARD_DATASET) or "").strip()
@@ -201,6 +256,7 @@ def get_session_config():
         "REPO_REF": REPO_REF,
         "REPO_SHA": REPO_SHA,
         "TARGET_STEP": target_step,
+        "SESSION_TOKEN_BUDGET": session_token_budget,
         "TRAIN_HOURS": train_hours,
         "HARD_STOP_HOURS": hard_stop_hours,
         "TOTAL_TOKENS": int(TOTAL_TOKENS) or preset["total_tokens"],
@@ -232,7 +288,7 @@ def get_session_config():
 def print_authorization_summary(cfg=None):
     cfg = cfg or get_session_config()
     hf_ok = bool(get_secret("HF_TOKEN"))
-    tel_ok = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)))
+    tel_ok = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics",)))
     ckpt_desc = (
         "from scratch (Session 1 random init)"
         if cfg["START_MODE"] == "from_scratch"
@@ -243,7 +299,7 @@ def print_authorization_summary(cfg=None):
     print("=== BLOOM SESSION CONFIGURATION & AUTHORIZATION SUMMARY ===", flush=True)
     print(f"  Model preset      : {{cfg['MODEL_PRESET']}} ({{cfg['CONFIG_PATH']}})", flush=True)
     print(f"  Start mode        : {{cfg['START_MODE']}} -> {{ckpt_desc}}", flush=True)
-    print(f"  Duration / target : {{cfg['TRAIN_HOURS']}}h train / {{cfg['HARD_STOP_HOURS']}}h hard stop | target_step={{cfg['TARGET_STEP'] or 'time-budget'}}", flush=True)
+    print(f"  Duration / target : {{cfg['TRAIN_HOURS']}}h train / {{cfg['HARD_STOP_HOURS']}}h hard stop | target_step={{cfg['TARGET_STEP'] or 'time-budget'}} | session_token_budget={{cfg['SESSION_TOKEN_BUDGET'] or 'unset'}}", flush=True)
     print(f"  Shard dataset     : {{cfg['SHARD_DATASET'] or 'auto-detect single dataset under /kaggle/input'}}", flush=True)
     print(f"  Data-switch mode  : {{cfg['DATA_SWITCH_MODE']}} (matching manifest = exact cursor-resume; new manifest = --allow-data-switch resets data cursors)", flush=True)
     print(f"  Live telemetry    : {{'ON' if cfg['TELEMETRY'] else 'OFF'}} -> {{cfg['TELEMETRY_SITE_URL']}} (GitHub token: {{'configured' if tel_ok else 'not set (local only)'}})", flush=True)
@@ -261,7 +317,7 @@ if not _is_batch_commit:
         _layout = widgets.Layout(width="520px")
         _style = {{"description_width": "185px"}}
         _hf_present = bool(get_secret("HF_TOKEN"))
-        _tel_present = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)))
+        _tel_present = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics",)))
         _SESSION_WIDGETS = {{
             "model_preset": widgets.Dropdown(options=[("Bloom Text 0.4 (200M)", "0.4"), ("Bloom Text 0.3 (100M)", "0.3"), ("Custom", "custom")], value=MODEL_PRESET, description="Model preset:", style=_style, layout=_layout),
             "start_mode": widgets.Dropdown(options=[("Auto-resume latest HF checkpoint", "resume_hf_latest"), ("Resume specific HF session/step", "resume_hf_specific"), ("Start Session 1 from scratch", "from_scratch")], value=START_MODE, description="Session mode:", style=_style, layout=_layout),
@@ -270,6 +326,7 @@ if not _is_batch_commit:
             "parent_session": widgets.Text(value="" if PARENT_SESSION is None else str(PARENT_SESSION), placeholder="Blank = auto-latest", description="Parent session:", style=_style, layout=_layout),
             "parent_step": widgets.Text(value="" if PARENT_STEP is None else str(PARENT_STEP), placeholder="Blank = newest step", description="Parent step:", style=_style, layout=_layout),
             "target_step": widgets.IntText(value=int(TARGET_STEP), description="Target step (0=time):", style=_style, layout=_layout),
+            "session_token_budget": widgets.IntText(value=int(SESSION_TOKEN_BUDGET), description="Session token budget:", style=_style, layout=_layout),
             "train_hours": widgets.FloatText(value=float(TRAIN_HOURS), description="Train budget (hours):", style=_style, layout=_layout),
             "hard_stop_hours": widgets.FloatText(value=float(HARD_STOP_HOURS), description="Hard stop (hours):", style=_style, layout=_layout),
             "shard_dataset": widgets.Text(value=SHARD_DATASET, placeholder="Blank = auto-detect attached shard dataset", description="Shard dataset:", style=_style, layout=_layout),
@@ -320,8 +377,9 @@ if not CFG["AUTHORIZE_RUN"]:
 
 HF_REPO = CFG["HF_REPO"]
 START_MODE = CFG["START_MODE"]
-REPO_SHA = CFG["REPO_SHA"]
-TARGET_STEP = CFG["TARGET_STEP"]
+CONFIGURED_REPO_SHA = CFG["REPO_SHA"]
+CONFIGURED_TARGET_STEP = CFG["TARGET_STEP"]
+SESSION_TOKEN_BUDGET = CFG["SESSION_TOKEN_BUDGET"]
 TOTAL_TOKENS = CFG["TOTAL_TOKENS"]
 MICRO_BATCH = CFG["MICRO_BATCH"]
 GRAD_ACCUM = CFG["GRAD_ACCUM"]
@@ -375,6 +433,16 @@ assert torch.cuda.is_available() and torch.cuda.device_count() >= NPROC, (
     f"Expected at least {NPROC} CUDA GPU(s) (set Kaggle Accelerator to GPU T4 x2); found {torch.cuda.device_count()}"
 )
 print("GPU:", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
+print("Kaggle run type:", os.environ.get("KAGGLE_KERNEL_RUN_TYPE", "interactive-or-unknown"), flush=True)
+try:
+    urllib.request.urlopen(urllib.request.Request("https://huggingface.co", headers={"User-Agent": "bloom-session-kaggle/1.0"}), timeout=20).close()
+    urllib.request.urlopen(urllib.request.Request("https://github.com", headers={"User-Agent": "bloom-session-kaggle/1.0"}), timeout=20).close()
+    print("internet preflight: huggingface.co and github.com reachable", flush=True)
+except Exception as exc:
+    raise RuntimeError(
+        "Internet preflight failed. In Kaggle Session options, turn Internet On for this session "
+        f"and rerun Cell 2. The editor toggle can disagree with a saved version. ({type(exc).__name__})"
+    ) from exc
 
 # ---- Discover and validate the attached Bloom shard dataset ----
 assert INPUT.is_dir(), "Expected /kaggle/input on Kaggle"
@@ -423,19 +491,40 @@ man = json.loads(manifest.read_text())
 assert man.get("tokenizer_sha256") == tok_sha, "manifest tokenizer_sha256 does not match tokenizer.json"
 print(f"shards: {shards} | tokenizer {tok_sha[:12]} | manifest {man_sha[:12]} | train tokens {man['train_tokens_total']:,}", flush=True)
 
-# ---- Fetch pinned training code into /tmp (never part of Kaggle output) ----
+# ---- Fetch training code into /tmp (never part of Kaggle output) ----
 repo = Path(tempfile.mkdtemp(prefix="bloom-code-"))
+clone_ref = CONFIGURED_REPO_SHA or CFG["REPO_REF"]
 subprocess.run(["git", "init", "-q", str(repo)], check=True)
 subprocess.run(["git", "-C", str(repo), "fetch", "--depth=1", "--quiet",
-                "https://github.com/InterstellarNerd8760/centauri-bloom.git", REPO_SHA], check=True, timeout=180)
+                "https://github.com/InterstellarNerd8760/centauri-bloom.git", clone_ref], check=True, timeout=180)
 subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach", "FETCH_HEAD"], check=True)
-assert subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip() == REPO_SHA
+RESOLVED_REPO_SHA = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+if CONFIGURED_REPO_SHA:
+    assert RESOLVED_REPO_SHA == CONFIGURED_REPO_SHA
 code = repo
+missing = [rel for rel in TRAINER_SHA256 if not (code / rel).is_file()]
+if missing:
+    raise RuntimeError(
+        "Cloned training code is missing " + ", ".join(missing) +
+        f" at {RESOLVED_REPO_SHA} from {clone_ref}. This notebook needs the trainer files hashed into Cell 1. "
+        "After the matching change is on main, rerun Cell 2. Until then set REPO_REF "
+        "to the review branch, or set REPO_SHA to a commit that contains those files."
+    )
+for rel, expected in TRAINER_SHA256.items():
+    actual = sha256_file(code / rel)
+    if actual != expected:
+        raise RuntimeError(
+            f"Cloned {rel} at {RESOLVED_REPO_SHA} from {clone_ref} does not match this notebook "
+            f"(expected {expected[:12]}..., got {actual[:12]}...). "
+            "The clone must contain the same trainer files as this notebook. "
+            "After a squash or rebase merge, main is accepted when those hashes match. "
+            "Until then set REPO_REF to the review branch and rerun Cell 2."
+        )
 sys.path.insert(0, str(code))
 from bloom.pretrain.model import load_config, param_count, browser_problems
 from bloom.pretrain.shards import verify_files
 from bloom.pretrain.train import find_latest
-print("code:", code, "| commit", REPO_SHA, flush=True)
+print("code:", code, "| commit", RESOLVED_REPO_SHA, "| ref", clone_ref, flush=True)
 
 # ---- Resolve parent checkpoint (HF resume vs from_scratch) ----
 resume_dir = None
@@ -589,16 +678,31 @@ cfg = load_config(config)
 assert param_count(cfg) == EXPECTED_PARAMETERS and not browser_problems(cfg), "config/architecture check failed"
 print(f"Verified architecture: {param_count(cfg):,} parameters | config {EXPECTED_CONFIG_SHA[:12]} | "
       f"tokenizer {EXPECTED_TOKENIZER_SHA[:12]} | total schedule {total_steps:,} steps", flush=True)
-print(f"PREPARED Session {session_no} (parent step {parent_step:,} -> target {TARGET_STEP or 'time-budget'}) in {WORK}", flush=True)
+RESOLVED_TARGET_STEP = resolve_target_step(
+    parent_step, tokens_per_step, CONFIGURED_TARGET_STEP, SESSION_TOKEN_BUDGET
+)
+print(f"tokens/step {tokens_per_step:,} | parent step {parent_step:,} | "
+      f"TARGET_STEP {RESOLVED_TARGET_STEP or 'time-budget only'}", flush=True)
+if SESSION_TOKEN_BUDGET:
+    print(f"session token budget {SESSION_TOKEN_BUDGET:,} -> target step {RESOLVED_TARGET_STEP:,} "
+          f"({RESOLVED_TARGET_STEP - parent_step:,} steps)", flush=True)
+elif RESOLVED_TARGET_STEP and RESOLVED_TARGET_STEP > parent_step:
+    print(f"TARGET_STEP budget: {(RESOLVED_TARGET_STEP - parent_step) * tokens_per_step:,} tokens "
+          f"({RESOLVED_TARGET_STEP - parent_step:,} steps)", flush=True)
+else:
+    print("token budget: set SESSION_TOKEN_BUDGET in Cell 1 before running; "
+          "Cell 2 converts it with the parent step and tokens/step. "
+          "0.4 uses 65,536 tokens/step. TARGET_STEP still works if you already know the global stop step.", flush=True)
+print(f"PREPARED Session {session_no} (parent step {parent_step:,} -> target {RESOLVED_TARGET_STEP or 'time-budget'}) in {WORK}", flush=True)
 '''
 
 SESSION_CELL_3 = '''# Cell 3 — Run Bounded DDP Training with Live Telemetry and Verify Saved Checkpoint.
 run = WORK / "run"
 deadline = T0 + CFG["HARD_STOP_HOURS"] * 3600
-if TARGET_STEP and TARGET_STEP > parent_step:
-    max_steps = TARGET_STEP - parent_step
-elif TARGET_STEP:
-    print(f"Parent step {parent_step:,} already >= TARGET_STEP {TARGET_STEP:,}; continuing on the time budget only", flush=True)
+if RESOLVED_TARGET_STEP and RESOLVED_TARGET_STEP > parent_step:
+    max_steps = RESOLVED_TARGET_STEP - parent_step
+elif RESOLVED_TARGET_STEP:
+    print(f"Parent step {parent_step:,} already >= TARGET_STEP {RESOLVED_TARGET_STEP:,}; continuing on the time budget only", flush=True)
     max_steps = None
 else:
     max_steps = None
@@ -632,9 +736,9 @@ if CFG["TELEMETRY"]:
         "--telemetry-session", f"bloom-{CFG['MODEL_PRESET']}-s{session_no}",
         "--telemetry-dataset-stage", data_stage,
         "--telemetry-hardware", f"{NPROC}x {torch.cuda.get_device_name(0)}",
-        "--telemetry-git-revision", REPO_SHA,
+        "--telemetry-git-revision", RESOLVED_REPO_SHA,
     ]
-    tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",))
+    tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics",))
     if tel_token and CFG["TELEMETRY_GITHUB_REPO"]:
         train_env["BLOOM_TELEMETRY_GITHUB_TOKEN"] = tel_token
         del tel_token
@@ -645,7 +749,8 @@ if CFG["TELEMETRY"]:
         print("live telemetry: no BLOOM_TELEMETRY_GITHUB_TOKEN set; telemetry stays local", flush=True)
 
 recipe = dict(
-    git_revision=REPO_SHA,
+    git_revision=RESOLVED_REPO_SHA,
+    session_token_budget=SESSION_TOKEN_BUDGET or None,
     model_preset=CFG["MODEL_PRESET"],
     start_mode=START_MODE,
     hf_repo=HF_REPO,
@@ -658,7 +763,7 @@ recipe = dict(
     parent_rng_sha256=state["rng_sha256"] if state else None,
     parent_state_sha256=PARENT_STATE_SHA,
     total_steps=total_steps,
-    target_step=TARGET_STEP or None,
+    target_step=RESOLVED_TARGET_STEP or None,
     session_max_steps=max_steps,
     command=cmd,
     data_manifest_sha256=man_sha,
@@ -711,7 +816,7 @@ publish_meta = {
     "expected_parameters": EXPECTED_PARAMETERS,
     "expected_config_sha256": EXPECTED_CONFIG_SHA,
     "expected_tokenizer_sha256": EXPECTED_TOKENIZER_SHA,
-    "repo_sha": REPO_SHA,
+    "repo_sha": RESOLVED_REPO_SHA,
 }
 (WORK / "publish-meta.json").write_text(json.dumps(publish_meta, indent=2))
 print("VERIFIED_RESUMABLE_CHECKPOINT", ckpt_out, step_out, st_out["tokens_seen"], flush=True)
@@ -724,8 +829,10 @@ print("NEXT: run Cell 4 to publish the verified checkpoint as a Hugging Face pul
 
 SESSION_CELL_4 = '''# Cell 4 — Upload the completed checkpoint as a Hugging Face pull request (create_pr=True).
 # Rerun this cell alone to retry an upload; training is never rerun here.
-import hashlib, json, os, shutil
+import hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
+
+# CELL4_CARD_HELPER
 
 
 def _sha256(path):
@@ -810,12 +917,17 @@ else:
                   "the completed checkpoint stays in", WORK, flush=True)
         else:
             from huggingface_hub import HfApi
-            os.environ["HF_HUB_DISABLE_XET"] = "1"
+            # Hugging Face PR uploads from a token without write access require xet.
+            os.environ.pop("HF_HUB_DISABLE_XET", None)
             try:
                 import huggingface_hub.constants as hf_constants
-                hf_constants.HF_HUB_DISABLE_XET = True
+                hf_constants.HF_HUB_DISABLE_XET = False
             except Exception:
                 pass
+            try:
+                import hf_xet  # noqa: F401
+            except Exception:
+                subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "hf_xet"])
             stage = None
             try:
                 api = HfApi(token=hf_token)
@@ -843,24 +955,36 @@ else:
                     _stage_file(run / "checkpoints" / "latest.json", train_dir / "checkpoints" / "latest.json")
                     for filename in ("manifest.json", "recipe.json", "train.log"):
                         _stage_file(WORK / filename, train_dir / filename)
-                    model_card = f"""---
-license: apache-2.0
-library_name: transformers
----
-# Centauri Bloom — {HF_REPO.split("/")[-1]}
-
-Pretrained base text model checkpoint from the Centauri Bloom project (not an instruction-tuned chat model).
-
-## Model details
-- Parameters: {meta['expected_parameters']:,}
-- Training checkpoint: Session {SESSION_NO}, step {step_out:,}
-- Cumulative training token exposures: {st_out['tokens_seen']:,}
-- Architecture/configuration and tokenizer: included in this repository
-
-## Files
-- `model.safetensors`, `config.json`, `tokenizer.json`: model snapshot
-- `training/session-{SESSION_NO}/`: complete resumable checkpoint (including optimizer and RNG state), training log, manifest, and recipe
-"""
+                    existing_card = ""
+                    siblings = getattr(info, "siblings", None)
+                    if siblings is not None:
+                        readme_exists = any(getattr(item, "rfilename", None) == "README.md" for item in siblings)
+                    else:
+                        readme_exists = api.file_exists(
+                            HF_REPO, "README.md", repo_type="model", revision=info.sha
+                        )
+                    if readme_exists:
+                        try:
+                            from huggingface_hub import hf_hub_download
+                            card_path = hf_hub_download(
+                                HF_REPO, "README.md", repo_type="model", revision=info.sha, token=api.token
+                            )
+                            existing_card = Path(card_path).read_text()
+                        except Exception as card_exc:
+                            raise RuntimeError(
+                                "Failed to fetch the existing Hugging Face README.md; "
+                                "refusing to replace it with a generated card. Retry Cell 4 only."
+                            ) from card_exc
+                    else:
+                        print("MODEL_CARD_MISSING: repo has no README.md; writing a default card", flush=True)
+                    model_card = update_model_card(
+                        existing_card,
+                        repo_name=HF_REPO.split("/")[-1],
+                        parameters=meta["expected_parameters"],
+                        session=SESSION_NO,
+                        step=step_out,
+                        tokens=st_out["tokens_seen"],
+                    )
                     (stage / "README.md").write_text(model_card)
                     staged = [p for p in stage.rglob("*") if p.is_file()]
                     print("Prepared HF PR payload:", len(staged), "files,", f"{sum(p.stat().st_size for p in staged) / 2**30:.2f} GB", flush=True)
@@ -902,6 +1026,8 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                     shutil.rmtree(stage, ignore_errors=True)
 '''
 
+SESSION_CELL_4 = SESSION_CELL_4.replace("# CELL4_CARD_HELPER\n", CARD_HELPER_SRC.rstrip() + "\n\n")
+
 session_nb = {
     "metadata": {
         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
@@ -912,6 +1038,6 @@ session_nb = {
     "cells": [md(SESSION_MD_0), code(SESSION_CELL_1), code(SESSION_CELL_2), code(SESSION_CELL_3), code(SESSION_CELL_4)],
 }
 (HERE / "train.ipynb").write_text(json.dumps(session_nb, indent=1))
-print("wrote notebooks/train.ipynb pinned to", SHA)
+print("wrote notebooks/train.ipynb", ("pinned to " + SHA) if SHA else "cloning REPO_REF with trainer file hashes")
 
 
