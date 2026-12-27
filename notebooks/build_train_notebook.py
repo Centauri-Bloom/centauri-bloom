@@ -3,9 +3,10 @@
 Usage: python notebooks/build_train_notebook.py [REPO_SHA]
 Re-run after editing this file so notebooks/train.ipynb stays in sync with it.
 
-REPO_SHA must be a commit that contains this notebook's trainer files. After
-changing bloom/pretrain or bloom/hf_model_card.py, commit those files, then
-re-run this generator with that commit SHA and commit the regenerated notebook."""
+By default the notebook clones REPO_REF (main) and accepts that clone only when
+the trainer files match the SHA-256 hashes baked into the notebook. That survives
+squash or rebase merges, which rewrite commit SHAs. Pass an optional REPO_SHA
+only when an exact commit pin is required."""
 import hashlib
 import json
 import sys
@@ -18,8 +19,9 @@ TRAINER_FILES = (
     "bloom/pretrain/train.py",
     "bloom/hf_model_card.py",
 )
-# Updated by the pin commit after trainer-side fixes land in git.
-DEFAULT_SHA = "793029c5fa1bb01e86dfb1ced298f90d647dd6d1"
+# Blank by default: clone REPO_REF and verify TRAINER_SHA256. A commit pin would
+# not survive squash/rebase merges, which create a new SHA on main.
+DEFAULT_SHA = ""
 SHA = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SHA
 REF = "main"
 
@@ -55,7 +57,7 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 
 **How it works (4 cells):**
 1. **Cell 1 — Setup & Authorization (run first):** Configure your model, session mode, duration, shard dataset (including **exact cursor-resume** vs **`--allow-data-switch`**), tokens (`HF_TOKEN` and optional `BLOOM_TELEMETRY_GITHUB_TOKEN`), live telemetry, and explicit run authorization — before anything is downloaded or executed. Works both **interactively** (widget form with masked token inputs) and in **background Commit mode** (`Save Version -> Save & Run All`, using Kaggle Secrets + Cell 1 defaults without ever hanging).
-2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones the pinned training code to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
+2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones training code whose file hashes match this notebook to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
 3. **Cell 3 — Train & Verify:** Runs bounded DDP fp16 training, sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
 4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, and log. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
 
@@ -77,7 +79,7 @@ CONFIG_PATH = ""               # blank = preset default ("configs/bloom-0.4-200m
 PARENT_SESSION = None          # None = auto-discover newest training/session-*/checkpoints/step-* on HF main (or set e.g. 5)
 PARENT_STEP = None             # None = newest step in that session (or set e.g. 22888)
 REPO_REF = "{REF}"
-REPO_SHA = "{SHA}"             # commit that contains this notebook's trainer files; blank clones REPO_REF
+REPO_SHA = "{SHA}"             # blank = clone REPO_REF and verify trainer file hashes; optional exact commit pin
 TRAINER_SHA256 = {json.dumps(TRAINER_SHA256)}
 
 # ---- 2. Training Budget & Hyperparameters (blank/0 = preset or checkpoint defaults) ----
@@ -483,8 +485,9 @@ missing = [rel for rel in TRAINER_SHA256 if not (code / rel).is_file()]
 if missing:
     raise RuntimeError(
         "Cloned training code is missing " + ", ".join(missing) +
-        f" at {REPO_SHA}. The notebook needs a commit that contains bloom.pretrain "
-        "and the trainer fixes packaged with this notebook. Pin REPO_SHA to that commit."
+        f" at {REPO_SHA}. This notebook needs the trainer files hashed into Cell 1. "
+        "After the matching change is on main, rerun Cell 2. Until then set REPO_REF "
+        "to the review branch, or set REPO_SHA to a commit that contains those files."
     )
 for rel, expected in TRAINER_SHA256.items():
     actual = sha256_file(code / rel)
@@ -492,7 +495,8 @@ for rel, expected in TRAINER_SHA256.items():
         raise RuntimeError(
             f"Cloned {rel} at {REPO_SHA} does not match this notebook "
             f"(expected {expected[:12]}..., got {actual[:12]}...). "
-            "Regenerate notebooks/train.ipynb after trainer changes, then pin REPO_SHA to that commit."
+            "The clone must contain the same trainer files as this notebook. "
+            "After a squash or rebase merge, main is accepted when those hashes match."
         )
 sys.path.insert(0, str(code))
 from bloom.pretrain.model import load_config, param_count, browser_problems
@@ -992,6 +996,6 @@ session_nb = {
     "cells": [md(SESSION_MD_0), code(SESSION_CELL_1), code(SESSION_CELL_2), code(SESSION_CELL_3), code(SESSION_CELL_4)],
 }
 (HERE / "train.ipynb").write_text(json.dumps(session_nb, indent=1))
-print("wrote notebooks/train.ipynb pinned to", SHA)
+print("wrote notebooks/train.ipynb", ("pinned to " + SHA) if SHA else "cloning REPO_REF with trainer file hashes")
 
 

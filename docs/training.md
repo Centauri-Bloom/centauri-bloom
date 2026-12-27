@@ -26,7 +26,7 @@ Everything is configured in **Cell 1** before any checkpoint download, repositor
   - **Data switch (`--allow-data-switch`):** when switching to a different shard manifest (for example, moving from `s5` to `s6` shards), `--allow-data-switch` resets data cursors to `0` while preserving model weights, optimizer state, step counter, and RNG.
   - Set `DATA_SWITCH_MODE` to `"auto"` (default), `"require-exact"` (fail fast if manifest differs), or `"allow-switch"`.
 - **Tokens & secrets:** `HF_TOKEN` (write token for the target Hugging Face repo) and optional `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` for live telemetry). The notebook also accepts the Kaggle secret label `bloom-training-metrics`. Supports interactive masked `ipywidgets.Password` inputs when running interactively, plus **Kaggle Secrets** (`UserSecretsClient`) and environment variables so headless Kaggle **Save Version -> Save & Run All (Commit)** never hangs. Secrets can only be attached in the Kaggle web editor. Secrets are never printed or written to disk.
-- **Pinned trainer code:** Cell 2 clones `REPO_SHA` and checks that the clone contains `bloom.pretrain` plus the trainer files hashed into this notebook. After trainer-side changes, commit those files, regenerate the notebook with that commit SHA, and commit the notebook.
+- **Trainer code selection:** Cell 2 clones `REPO_REF` (`main` by default) and accepts the clone only when `bloom.pretrain` and the other trainer files match the SHA-256 hashes baked into the notebook. That survives squash or rebase merges, which rewrite commit SHAs. Set `REPO_SHA` only when an exact commit pin is required. Until a matching trainer change is on `main`, set `REPO_REF` to the review branch.
 - **Explicit authorization:** tick **AUTHORIZE RUN** in the interactive form (or set `AUTHORIZE_RUN = True` / `BLOOM_AUTHORIZE_RUN=1` for headless Commit mode). Cell 2 refuses to start unless authorized.
 
 Cells 2-4 then verify shards and pull/hash-verify the checkpoint, run bounded DDP fp16 training with live telemetry pings (see [`docs/telemetry.md`](telemetry.md)), verify the saved checkpoint, and open a Hugging Face pull request (`create_pr=True`) in a standalone rerunnable upload cell.
@@ -34,10 +34,10 @@ Cells 2-4 then verify shards and pull/hash-verify the checkpoint, run bounded DD
 Regenerate `notebooks/train.ipynb` after editing its generator:
 
 ```sh
-python notebooks/build_train_notebook.py <40-hex-trainer-commit>
+python notebooks/build_train_notebook.py
 ```
 
-Pass the commit that contains the trainer files this notebook must clone. After changing `bloom/pretrain/` or `bloom/hf_model_card.py`, commit those files first, regenerate with that SHA, then commit the notebook.
+The generator hashes the trainer files in the working tree into the notebook. After changing `bloom/pretrain/` or `bloom/hf_model_card.py`, regenerate and commit the notebook with those files.
 
 ## Local CLI training & shard building
 

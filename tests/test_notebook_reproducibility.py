@@ -84,10 +84,13 @@ def test_universal_train_notebook_setup_and_safety():
     assert cfg["AUTHORIZE_RUN"] is False
     assert cfg["TARGET_STEP"] == 0
     assert set(ns["MODEL_PRESETS"].keys()) >= {"0.4", "0.3", "custom"}
-    assert re.fullmatch(r"[0-9a-f]{40}", cfg["REPO_SHA"]), cfg["REPO_SHA"]
+    assert cfg["REPO_SHA"] == ""
+    assert 'clone_ref = REPO_SHA or CFG["REPO_REF"]' in cell2
     for rel, expected in ns["TRAINER_SHA256"].items():
         digest = __import__("hashlib").sha256((ROOT / rel).read_bytes()).hexdigest()
         assert digest == expected, rel
+    assert "bloom/hf_model_card.py" in ns["TRAINER_SHA256"]
+    assert "bloom/pretrain/telemetry.py" in ns["TRAINER_SHA256"]
 
     assert 'if not CFG["AUTHORIZE_RUN"]:' in cell2
     assert "from bloom.pretrain.model import" in cell2
