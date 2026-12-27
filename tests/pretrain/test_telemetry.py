@@ -171,6 +171,125 @@ def test_live_github_status_pusher_mocked_http(tmp_path, monkeypatch):
     assert any(m == "PUT" for m, _ in calls)
 
 
+def test_live_github_status_pusher_reads_large_feed_via_blob_and_writes_git_data(tmp_path):
+    import base64
+    import io
+    from bloom.pretrain.telemetry import CONTENTS_INLINE_LIMIT, _GitHubStatusPusher
+
+    events = [{"session_id": "prev-session", "sequence": i, "event_type": "heartbeat", "pad": "x" * 80}
+              for i in range(1, 40)]
+    doc = {"schema_version": 1, "mode": "observed_snapshot", "events": events}
+    raw = json.dumps(doc, indent=2) + "\n"
+    while len(raw.encode()) < CONTENTS_INLINE_LIMIT:
+        events.append({"session_id": "prev-session", "sequence": len(events) + 1,
+                       "event_type": "heartbeat", "pad": "y" * 200})
+        raw = json.dumps({"schema_version": 1, "mode": "observed_snapshot", "events": events}, indent=2) + "\n"
+    blob_sha = "blob-large"
+    store = {"doc_bytes": raw.encode(), "blob_sha": blob_sha, "commit": "commit-1", "tree": "tree-1"}
+    calls = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake_urlopen(req, timeout=10.0):
+        method = req.get_method()
+        url = req.full_url
+        calls.append((method, url))
+        if method == "GET" and "/contents/status.json" in url:
+            return _Resp(json.dumps({
+                "sha": store["blob_sha"], "size": len(store["doc_bytes"]),
+                "encoding": "none", "content": "",
+            }).encode())
+        if method == "GET" and f"/git/blobs/{blob_sha}" in url:
+            encoded = base64.b64encode(store["doc_bytes"]).decode("ascii")
+            return _Resp(json.dumps({"sha": blob_sha, "encoding": "base64", "content": encoded,
+                                     "size": len(store["doc_bytes"])}).encode())
+        if method == "GET" and url.endswith("/git/ref/heads/training-telemetry"):
+            return _Resp(json.dumps({"object": {"sha": store["commit"]}}).encode())
+        if method == "GET" and f"/git/commits/{store['commit']}" in url:
+            return _Resp(json.dumps({"sha": store["commit"], "tree": {"sha": store["tree"]}}).encode())
+        if method == "POST" and url.endswith("/git/blobs"):
+            body = json.loads(req.data.decode())
+            store["doc_bytes"] = body["content"].encode()
+            store["blob_sha"] = "blob-new"
+            return _Resp(json.dumps({"sha": "blob-new"}).encode())
+        if method == "POST" and url.endswith("/git/trees"):
+            return _Resp(json.dumps({"sha": "tree-2"}).encode())
+        if method == "POST" and url.endswith("/git/commits"):
+            store["commit"] = "commit-2"
+            return _Resp(json.dumps({"sha": "commit-2"}).encode())
+        if method == "PATCH" and url.endswith("/git/refs/heads/training-telemetry"):
+            return _Resp(json.dumps({"object": {"sha": "commit-2"}}).encode())
+        raise AssertionError(f"unexpected {method} {url}")
+
+    pusher = _GitHubStatusPusher(
+        repo="InterstellarNerd8760/centauri-bloom", branch="training-telemetry",
+        path="status.json", token="test-token", interval_s=0.01, opener=fake_urlopen,
+    )
+    pusher.enqueue({"session_id": "s7", "sequence": 1, "event_type": "run_started"}, urgent=True)
+    pusher.close(timeout=5.0)
+    updated = json.loads(store["doc_bytes"].decode())
+    assert any(e.get("session_id") == "s7" for e in updated["events"])
+    assert any(e.get("session_id") == "prev-session" for e in updated["events"])
+    assert any(method == "POST" and url.endswith("/git/blobs") for method, url in calls)
+    assert not any(method == "PUT" for method, _ in calls)
+
+
+def test_live_github_status_pusher_refuses_to_wipe_feed_when_content_missing():
+    import io
+    import urllib.error
+    from bloom.pretrain.telemetry import _GitHubStatusPusher
+
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake_urlopen(req, timeout=10.0):
+        if req.get_method() == "GET" and "/contents/status.json" in req.full_url:
+            return _Resp(json.dumps({"sha": "missing-blob", "size": 1000254,
+                                     "encoding": "none", "content": ""}).encode())
+        raise urllib.error.URLError("blob unavailable")
+
+    pusher = _GitHubStatusPusher(
+        repo="InterstellarNerd8760/centauri-bloom", branch="training-telemetry",
+        path="status.json", token="secret-should-not-leak", interval_s=0.01, opener=fake_urlopen,
+    )
+    try:
+        pusher._get_current()
+        raise AssertionError("expected missing large-file content to fail")
+    except Exception as exc:
+        assert "secret-should-not-leak" not in str(exc)
+    pusher.close(timeout=2.0)
+
+
+def test_live_github_status_pusher_warning_includes_sanitized_http_error(tmp_path, capsys):
+    import urllib.error
+    from bloom.pretrain.telemetry import _GitHubStatusPusher
+
+    def failing_urlopen(req, timeout=10.0):
+        raise urllib.error.HTTPError(
+            req.full_url, 403, "Forbidden", hdrs=None,
+            fp=__import__("io").BytesIO(b'{"message":"Resource not accessible by integration"}'),
+        )
+
+    t = create(tmp_path, args(telemetry_session="s5-fail-detail"))
+    t.pusher = _GitHubStatusPusher(
+        repo="InterstellarNerd8760/centauri-bloom", branch="training-telemetry",
+        path="status.json", token="ghp_thisTokenMustNotLeak1234567890",
+        interval_s=0.01, opener=failing_urlopen,
+    )
+    emit(t, "run_started", 30)
+    emit(t, "run_completed", 31, stop_reason="max steps", finished=False)
+    t.close(timeout=5.0)
+    err = capsys.readouterr().err
+    assert "live telemetry push unavailable" in err
+    assert "HTTP 403" in err
+    assert "Resource not accessible by integration" in err
+    assert "ghp_thisTokenMustNotLeak1234567890" not in err
+    assert "local telemetry and training continue" in err
+
+
 def test_live_github_status_pusher_failure_is_isolated(tmp_path):
     import urllib.error
     from bloom.pretrain.telemetry import _GitHubStatusPusher

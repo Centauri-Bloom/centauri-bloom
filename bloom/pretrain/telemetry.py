@@ -55,9 +55,43 @@ def _number(value):
     return n if math.isfinite(n) else None
 
 
+_SECRETISH = re.compile(
+    r"(?i)(bearer\s+\S+|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|gho_[A-Za-z0-9_]+|"
+    r"ghu_[A-Za-z0-9_]+|ghs_[A-Za-z0-9_]+|hf_[A-Za-z0-9]+)"
+)
+# GitHub Contents API returns inline base64 only for files of 1 MB or smaller.
+CONTENTS_INLINE_LIMIT = 1_000_000
+
+
 def _warn(msg="warning: public telemetry unavailable; training continues"):
     # Don't log exception text (may expose private paths or credential-like data).
     print(msg, file=sys.stderr, flush=True)
+
+
+def _sanitize_public_text(text, token=None):
+    cleaned = str(text or "")
+    if token:
+        cleaned = cleaned.replace(str(token), "[redacted]")
+    cleaned = _SECRETISH.sub("[redacted]", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:240]
+
+
+def _describe_github_error(exc, token=None):
+    if isinstance(exc, urllib.error.HTTPError):
+        detail = ""
+        try:
+            raw = exc.read()
+            payload = json.loads(raw.decode("utf-8", "replace")) if raw else {}
+            if isinstance(payload, dict):
+                detail = payload.get("message") or ""
+        except Exception:
+            detail = ""
+        detail = _sanitize_public_text(detail, token)
+        return f"HTTP {exc.code}" + (f": {detail}" if detail else "")
+    if isinstance(exc, urllib.error.URLError):
+        return "network error: " + _sanitize_public_text(getattr(exc, "reason", exc), token)
+    return _sanitize_public_text(f"{type(exc).__name__}: {exc}", token)
 
 
 def _validate_github_target(repo, branch, path):
@@ -96,9 +130,15 @@ def add_arguments(p):
 
 
 class _GitHubStatusPusher:
-    """Non-blocking background pusher updating schema_version=1 status.json via GitHub Contents API."""
+    """Non-blocking background pusher updating schema_version=1 status.json.
 
-    def __init__(self, *, repo, branch, path, token, interval_s=30.0, timeout_s=10.0,
+    Reads use the Contents API when the file is small enough for inline base64,
+    and the Git blob API when GitHub omits content for a file over 1 MB.
+    Writes use the Contents API under that limit and the Git Data API above it,
+    so the feed can keep growing after the Session 6 backfill.
+    """
+
+    def __init__(self, *, repo, branch, path, token, interval_s=30.0, timeout_s=30.0,
                  api_base="https://api.github.com", opener=None):
         self.repo, self.branch, self.path = _validate_github_target(repo, branch, path)
         self._token = token
@@ -111,7 +151,7 @@ class _GitHubStatusPusher:
         self._urgent = False
         self._closed = False
         self._last_push = 0.0
-        self._warned = False
+        self._last_warning = None
         self._thread = threading.Thread(target=self._run, name="bloom-telemetry-push", daemon=True)
         self._thread.start()
 
@@ -151,16 +191,23 @@ class _GitHubStatusPusher:
             try:
                 self._push_batch(batch)
                 self._last_push = time.monotonic()
-            except Exception:
+                self._last_warning = None
+            except Exception as exc:
                 self._last_push = time.monotonic()
-                if not self._warned:
-                    self._warned = True
-                    _warn("warning: live telemetry push unavailable; local telemetry and training continue")
+                detail = _describe_github_error(exc, self._token)
+                warning = (
+                    "warning: live telemetry push unavailable"
+                    + (f" ({detail})" if detail else "")
+                    + "; local telemetry and training continue"
+                )
+                if warning != self._last_warning:
+                    self._last_warning = warning
+                    _warn(warning)
 
-    def _headers(self):
+    def _headers(self, accept="application/vnd.github+json"):
         return {
             "Authorization": f"Bearer {self._token}",
-            "Accept": "application/vnd.github+json",
+            "Accept": accept,
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "bloom100m-telemetry",
             "Content-Type": "application/json",
@@ -170,25 +217,123 @@ class _GitHubStatusPusher:
         quoted_path = "/".join(urllib.parse.quote(seg, safe="") for seg in self.path.split("/"))
         return f"{self.api_base}/repos/{self.repo}/contents/{quoted_path}"
 
-    def _get_current(self):
-        url = f"{self._url()}?ref={urllib.parse.quote(self.branch, safe='')}"
-        req = urllib.request.Request(url, headers=self._headers(), method="GET")
-        try:
-            with self._opener(req, timeout=self.timeout_s) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return {"schema_version": SCHEMA_VERSION, "mode": "observed_snapshot", "events": []}, None
-            raise
-        raw = base64.b64decode(body.get("content", "")).decode("utf-8") if body.get("content") else "{}"
-        doc = json.loads(raw) if raw.strip() else {}
+    def _request(self, method, url, payload=None, accept="application/vnd.github+json"):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers=self._headers(accept), method=method)
+        with self._opener(req, timeout=self.timeout_s) as resp:
+            raw = resp.read()
+        if not raw:
+            return {}
+        if accept == "application/vnd.github.raw+json":
+            return raw
+        return json.loads(raw.decode("utf-8"))
+
+    def _decode_contents_body(self, body):
+        encoding = body.get("encoding")
+        content = body.get("content") or ""
+        size = int(body.get("size") or 0)
+        if content and encoding in (None, "base64"):
+            raw = base64.b64decode(content).decode("utf-8")
+            if raw.strip() or size == 0:
+                return raw
+        if size > 0 and body.get("sha"):
+            blob = self._request(
+                "GET",
+                f"{self.api_base}/repos/{self.repo}/git/blobs/{urllib.parse.quote(body['sha'], safe='')}",
+            )
+            blob_content = blob.get("content") or ""
+            if blob.get("encoding") == "base64" and blob_content:
+                return base64.b64decode(blob_content).decode("utf-8")
+            raw_bytes = self._request(
+                "GET",
+                f"{self.api_base}/repos/{self.repo}/git/blobs/{urllib.parse.quote(body['sha'], safe='')}",
+                accept="application/vnd.github.raw+json",
+            )
+            if isinstance(raw_bytes, (bytes, bytearray)) and raw_bytes:
+                return raw_bytes.decode("utf-8")
+        if size > 0:
+            raise RuntimeError(
+                f"telemetry feed {self.path} is {size} bytes but GitHub returned no content"
+            )
+        return "{}"
+
+    def _parse_doc(self, raw):
+        doc = json.loads(raw) if str(raw).strip() else {}
         if not isinstance(doc, dict):
             doc = {}
         doc["schema_version"] = SCHEMA_VERSION
         doc.setdefault("mode", "observed_snapshot")
         if not isinstance(doc.get("events"), list):
             doc["events"] = []
-        return doc, body.get("sha")
+        return doc
+
+    def _get_current(self):
+        url = f"{self._url()}?ref={urllib.parse.quote(self.branch, safe='')}"
+        try:
+            body = self._request("GET", url)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {"schema_version": SCHEMA_VERSION, "mode": "observed_snapshot", "events": []}, None
+            # Files over 1 MB reject the default JSON media type; retry as raw.
+            if exc.code in {403, 415}:
+                raw = self._request("GET", url, accept="application/vnd.github.raw+json")
+                if isinstance(raw, (bytes, bytearray)):
+                    raw = raw.decode("utf-8")
+                meta = self._request("GET", url, accept="application/vnd.github.object+json")
+                return self._parse_doc(raw), meta.get("sha")
+            raise
+        return self._parse_doc(self._decode_contents_body(body)), body.get("sha")
+
+    def _serialize(self, doc):
+        return (json.dumps(doc, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+    def _put_contents(self, payload_bytes, sha):
+        payload = {
+            "message": "[skip ci] Update live Bloom training telemetry",
+            "content": base64.b64encode(payload_bytes).decode("ascii"),
+            "branch": self.branch,
+        }
+        if sha:
+            payload["sha"] = sha
+        self._request("PUT", self._url(), payload)
+
+    def _put_git_data(self, payload_bytes):
+        ref = self._request(
+            "GET",
+            f"{self.api_base}/repos/{self.repo}/git/ref/heads/{urllib.parse.quote(self.branch, safe='')}",
+        )
+        commit_sha = ref["object"]["sha"]
+        commit = self._request(
+            "GET",
+            f"{self.api_base}/repos/{self.repo}/git/commits/{urllib.parse.quote(commit_sha, safe='')}",
+        )
+        blob = self._request(
+            "POST",
+            f"{self.api_base}/repos/{self.repo}/git/blobs",
+            {"content": payload_bytes.decode("utf-8"), "encoding": "utf-8"},
+        )
+        tree = self._request(
+            "POST",
+            f"{self.api_base}/repos/{self.repo}/git/trees",
+            {
+                "base_tree": commit["tree"]["sha"],
+                "tree": [{"path": self.path, "mode": "100644", "type": "blob", "sha": blob["sha"]}],
+            },
+        )
+        new_commit = self._request(
+            "POST",
+            f"{self.api_base}/repos/{self.repo}/git/commits",
+            {
+                "message": "[skip ci] Update live Bloom training telemetry",
+                "tree": tree["sha"],
+                "parents": [commit_sha],
+            },
+        )
+        self._request(
+            "PATCH",
+            f"{self.api_base}/repos/{self.repo}/git/refs/heads/{urllib.parse.quote(self.branch, safe='')}",
+            {"sha": new_commit["sha"], "force": False},
+        )
 
     def _push_batch(self, batch):
         for attempt in range(2):
@@ -204,28 +349,22 @@ class _GitHubStatusPusher:
                     added += 1
             if not added:
                 return
-            encoded = base64.b64encode(
-                (json.dumps(doc, indent=2, allow_nan=False) + "\n").encode("utf-8")
-            ).decode("ascii")
-            payload = {
-                "message": "[skip ci] Update live Bloom training telemetry",
-                "content": encoded,
-                "branch": self.branch,
-            }
-            if sha:
-                payload["sha"] = sha
-            req = urllib.request.Request(
-                self._url(),
-                data=json.dumps(payload).encode("utf-8"),
-                headers=self._headers(),
-                method="PUT",
-            )
+            payload_bytes = self._serialize(doc)
             try:
-                with self._opener(req, timeout=self.timeout_s) as resp:
-                    resp.read()
+                if len(payload_bytes) >= CONTENTS_INLINE_LIMIT:
+                    self._put_git_data(payload_bytes)
+                else:
+                    try:
+                        self._put_contents(payload_bytes, sha)
+                    except urllib.error.HTTPError as exc:
+                        # Contents PUT can reject a payload GitHub considers too large.
+                        if exc.code == 422:
+                            self._put_git_data(payload_bytes)
+                        else:
+                            raise
                 return
             except urllib.error.HTTPError as exc:
-                if exc.code == 409 and attempt == 0:
+                if exc.code in {409, 422} and attempt == 0:
                     continue
                 raise
 

@@ -4,18 +4,29 @@
 
 Use the single universal Kaggle notebook [`notebooks/train.ipynb`](../notebooks/train.ipynb) for any Centauri Bloom Text model (`0.4`, `0.3`, or custom) and any session (auto-resuming the latest Hugging Face checkpoint, resuming a specific session/step, or starting Session 1 from scratch).
 
+### Getting the notebook onto Kaggle
+
+1. Download `notebooks/train.ipynb` from this repository.
+2. On Kaggle, create a notebook and import that file (**File → Import Notebook**).
+3. In **Session options**, set Accelerator to **GPU T4 x2** and turn **Internet On**. Attach the shard dataset under **Input**.
+4. Attach secrets in the **web editor**: **Add-ons → Secrets**. Create or attach `HF_TOKEN` and, for live telemetry, `BLOOM_TELEMETRY_GITHUB_TOKEN` or the label `bloom-training-metrics`. The Kaggle CLI and API cannot attach secrets, and `kernel-metadata.json` has no secrets field.
+5. There is no separate hosted Bloom training notebook; import this file.
+
+**Save Version → Save & Run All** starts a fresh batch session. That batch can wait in Kaggle's queue even when an interactive editor session starts immediately. Queue time and GPU availability are Kaggle-side and are not controlled by this repository. The editor Internet toggle can also disagree with a previously saved version; confirm Session options for the session you are about to run. Cell 2 checks that `huggingface.co` and `github.com` are reachable before cloning or downloading.
+
 ### Cell 1 — All setup & authorization before anything runs
 
 Everything is configured in **Cell 1** before any checkpoint download, repository clone, or shard verification runs:
 
 - **Model & session target:** `MODEL_PRESET` (`"0.4"`, `"0.3"`, or `"custom"`), `START_MODE` (`"resume_hf_latest"`, `"resume_hf_specific"`, or `"from_scratch"`), optional `HF_REPO`, `CONFIG_PATH`, `PARENT_SESSION`, `PARENT_STEP`.
-- **Training budget:** `TRAIN_HOURS` (default `10.2`), `HARD_STOP_HOURS` (default `10.6`, safely inside Kaggle's 12h cap), and `TARGET_STEP` (e.g. `30_518` for 2.0B token exposures on 0.4, or `0` for time-budget only).
+- **Training budget:** `TRAIN_HOURS` (default `10.2`), `HARD_STOP_HOURS` (default `10.6`, safely inside Kaggle's 12h cap), and `TARGET_STEP` (default `0`, time-budget only, so the default stays valid after every session). To set a token budget, use the tokens-per-step printed by Cell 2. Bloom 0.4 uses **65,536 tokens per step** (`micro_batch 2 * grad_accum 16 * 2 GPUs * context 1024`). After Cell 2 reports the parent step, set `TARGET_STEP = parent_step + ceil(session_tokens / 65536)`. Example: about 5,000,000 session tokens is 77 steps. Bloom 0.3 uses 32,768 tokens per step with its notebook defaults.
 - **Shard dataset & resume policy (`SHARD_DATASET` and `DATA_SWITCH_MODE`):**
   - **Published `s5` shards:** attach Kaggle dataset `westonrosch/bloom-100m-shards-s5`, or download the public Hugging Face mirror [InterstellarNerd8760/bloom-shards-s5](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5). Details are in [`docs/datasets.md`](datasets.md).
   - **Exact cursor-resume:** when the attached shard dataset's `manifest.json` SHA-256 matches the parent checkpoint, training resumes from the exact saved data cursors without passing `--allow-data-switch`.
   - **Data switch (`--allow-data-switch`):** when switching to a different shard manifest (for example, moving from `s5` to `s6` shards), `--allow-data-switch` resets data cursors to `0` while preserving model weights, optimizer state, step counter, and RNG.
   - Set `DATA_SWITCH_MODE` to `"auto"` (default), `"require-exact"` (fail fast if manifest differs), or `"allow-switch"`.
-- **Tokens & secrets:** `HF_TOKEN` (write token for the target Hugging Face repo) and optional `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` for live telemetry). Supports interactive masked `ipywidgets.Password` inputs when running interactively, plus **Kaggle Secrets** (`UserSecretsClient`) and environment variables so headless Kaggle **Save Version -> Save & Run All (Commit)** never hangs. Secrets are never printed or written to disk.
+- **Tokens & secrets:** `HF_TOKEN` (write token for the target Hugging Face repo) and optional `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` for live telemetry). The notebook also accepts the Kaggle secret label `bloom-training-metrics`. Supports interactive masked `ipywidgets.Password` inputs when running interactively, plus **Kaggle Secrets** (`UserSecretsClient`) and environment variables so headless Kaggle **Save Version -> Save & Run All (Commit)** never hangs. Secrets can only be attached in the Kaggle web editor. Secrets are never printed or written to disk.
+- **Pinned trainer code:** Cell 2 clones `REPO_SHA` and checks that the clone contains `bloom.pretrain` plus the trainer files hashed into this notebook. After trainer-side changes, commit those files, regenerate the notebook with that commit SHA, and commit the notebook.
 - **Explicit authorization:** tick **AUTHORIZE RUN** in the interactive form (or set `AUTHORIZE_RUN = True` / `BLOOM_AUTHORIZE_RUN=1` for headless Commit mode). Cell 2 refuses to start unless authorized.
 
 Cells 2-4 then verify shards and pull/hash-verify the checkpoint, run bounded DDP fp16 training with live telemetry pings (see [`docs/telemetry.md`](telemetry.md)), verify the saved checkpoint, and open a Hugging Face pull request (`create_pr=True`) in a standalone rerunnable upload cell.
@@ -23,8 +34,10 @@ Cells 2-4 then verify shards and pull/hash-verify the checkpoint, run bounded DD
 Regenerate `notebooks/train.ipynb` after editing its generator:
 
 ```sh
-python notebooks/build_train_notebook.py
+python notebooks/build_train_notebook.py <40-hex-trainer-commit>
 ```
+
+Pass the commit that contains the trainer files this notebook must clone. After changing `bloom/pretrain/` or `bloom/hf_model_card.py`, commit those files first, regenerate with that SHA, then commit the notebook.
 
 ## Local CLI training & shard building
 
