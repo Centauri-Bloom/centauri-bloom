@@ -32,7 +32,7 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 3. **Cell 3 — Train & Verify:** Runs bounded DDP fp16 training, sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
 4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, and log. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
 
-**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. Kaggle `westonrosch/bloom-100m-shards-s5`, the public Hugging Face mirror [`InterstellarNerd8760/bloom-shards-s5`](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5), or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -408,7 +408,8 @@ if not candidates:
         "No Bloom shard dataset is attached under /kaggle/input. "
         f"Top-level inputs: {entry_names}. "
         "Open Kaggle's Input panel -> + Add Input -> Datasets -> attach westonrosch/bloom-100m-shards-s5 "
-        "(or your own Bloom shard dataset), then rerun Cell 2."
+        "(or your own Bloom shard dataset). The same s5 shards are also mirrored at "
+        "https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5. Then rerun Cell 2."
     )
 if len(candidates) != 1:
     print("Found multiple shard datasets:", [str(d) for d in candidates], flush=True)

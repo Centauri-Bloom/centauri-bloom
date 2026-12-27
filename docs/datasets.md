@@ -25,8 +25,32 @@ Bloom pretraining corpora are versioned mixtures defined in [`bloom/pretrain/sou
 
 At the default 2.0B token shard budget, a 12% Wikipedia share represents ~240M token slots rather than a full pass over Wikipedia. **Do not rebuild `s5` just to continue training** when the exact `s5` shard dataset is available; matching `manifest.json` enables exact cursor-resume.
 
+## Published `s5` training shards
+
+The exact pre-tokenized `s5` shards used for Bloom Text 0.4 Session 5 are published in two places. Use either copy when you want exact cursor-resume. Rebuilding `s5` from upstream Hugging Face sources is not an exact substitute: the builder follows the latest upstream revision, and a changed `manifest.json` makes the trainer reset data cursors unless the run is an intentional data switch.
+
+- **Kaggle:** attach [`westonrosch/bloom-100m-shards-s5`](https://www.kaggle.com/datasets/westonrosch/bloom-100m-shards-s5) as notebook input. This remains the Kaggle training path.
+- **Hugging Face mirror:** [InterstellarNerd8760/bloom-shards-s5](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5). Download with:
+
+```sh
+hf download InterstellarNerd8760/bloom-shards-s5 --repo-type dataset --local-dir bloom-shards-s5
+```
+
+Point the trainer at the directory that contains `manifest.json`, `tokenizer.json`, and the source shard folders. The training workflow is in [`docs/training.md`](training.md) and [`notebooks/train.ipynb`](../notebooks/train.ipynb).
+
 ### Future mixtures (`s6` and beyond)
 Define new versioned mixtures explicitly rather than mutating `s5`. When continuing from an existing checkpoint onto a new shard manifest, build the shards with the parent checkpoint's `tokenizer.json` and enable `--allow-data-switch` (configured via `DATA_SWITCH_MODE` in [`notebooks/train.ipynb`](../notebooks/train.ipynb)).
+
+## Public-domain English corpus
+
+The small historical corpus in [`datasets/public-domain-v1/`](../datasets/public-domain-v1/README.md) is built with the standard-library `bloom.dataset` pipeline:
+
+```sh
+python -m bloom.dataset build datasets/public-domain-v1/sources.json runs/public-domain-v1
+python -m bloom.dataset verify runs/public-domain-v1
+```
+
+The offline text fixture used by CPU smoke tests is documented in [`tests/fixtures/text/README.md`](../tests/fixtures/text/README.md). Related smoke commands are in [`docs/training.md`](training.md).
 
 ## Datasets migrated out of Git
 
