@@ -19,7 +19,7 @@ TRAINER_FILES = (
     "bloom/hf_model_card.py",
 )
 # Updated by the pin commit after trainer-side fixes land in git.
-DEFAULT_SHA = "PIN_NOTEBOOK_TO_TRAINER_COMMIT"
+DEFAULT_SHA = "793029c5fa1bb01e86dfb1ced298f90d647dd6d1"
 SHA = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SHA
 REF = "main"
 
