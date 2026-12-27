@@ -68,11 +68,13 @@ def test_universal_train_notebook_setup_and_safety():
         "westonrosch.com/projects/centauri-bloom/training/",
         "exact cursor-resume", "--allow-data-switch",
         "bloom-training-metrics", "65,536 tokens/step", "TRAINER_SHA256",
+        "SESSION_TOKEN_BUDGET", "resolve_target_step",
     ):
         assert token in cell1, f"Missing {token!r} in notebooks/train.ipynb Cell 1"
     assert "bloom-trading-metrics" not in joined
     assert "62680fb" not in joined
     assert "TARGET_STEP = 0" in cell1
+    assert "SESSION_TOKEN_BUDGET = 0" in cell1
 
     ns = {}
     exec(cell1, ns)
@@ -83,9 +85,21 @@ def test_universal_train_notebook_setup_and_safety():
     assert cfg["DATA_SWITCH_MODE"] == "auto"
     assert cfg["AUTHORIZE_RUN"] is False
     assert cfg["TARGET_STEP"] == 0
+    assert cfg["SESSION_TOKEN_BUDGET"] == 0
+    assert ns["resolve_target_step"](30455, 65536, 0, 5_000_000) == 30455 + 77
+    assert ns["resolve_target_step"](30455, 65536, 30532, 0) == 30532
+    assert ns["resolve_target_step"](30455, 65536, 0, 0) == 0
     assert set(ns["MODEL_PRESETS"].keys()) >= {"0.4", "0.3", "custom"}
     assert cfg["REPO_SHA"] == ""
-    assert 'clone_ref = REPO_SHA or CFG["REPO_REF"]' in cell2
+    ns["REPO_SHA"] = "resolved-should-not-clobber-config"
+    # get_session_config reads the Cell 1 global; Cell 2 must not overwrite that global.
+    ns["REPO_SHA"] = ""
+    assert ns["get_session_config"]()["REPO_SHA"] == ""
+    assert 'CONFIGURED_REPO_SHA = CFG["REPO_SHA"]' in cell2
+    assert 'clone_ref = CONFIGURED_REPO_SHA or CFG["REPO_REF"]' in cell2
+    assert "RESOLVED_REPO_SHA" in cell2
+    assert "REPO_SHA = resolved_sha" not in cell2
+    assert "REPO_SHA = RESOLVED_REPO_SHA" not in cell2
     for rel, expected in ns["TRAINER_SHA256"].items():
         digest = __import__("hashlib").sha256((ROOT / rel).read_bytes()).hexdigest()
         assert digest == expected, rel
@@ -110,6 +124,10 @@ def test_universal_train_notebook_setup_and_safety():
     assert "hf_constants.HF_HUB_DISABLE_XET = True" not in cell4
     assert "update_model_card" in cell4
     assert "Important compatibility note" in cell4
+    assert "EntryNotFoundError" in cell4
+    assert "refusing to replace it with a generated card" in cell4
+    assert "SESSION_TOKEN_BUDGET" in cell2
+    assert "RESOLVED_REPO_SHA" in cell3
     for pattern in (r"\bhf_[A-Za-z0-9]{20,}\b", r"\bghp_[A-Za-z0-9]{20,}\b", r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"):
         assert not re.search(pattern, joined), f"Hardcoded token pattern {pattern!r} found"
     for forbidden in ("print(hf_token", "print(tel_token", "print(_RUNTIME_SECRETS"):

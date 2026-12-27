@@ -21,7 +21,7 @@ Bloom Text 0.4 (**197,655,552 parameters**, 4B-token schedule / 61,036 steps) is
 
 Download [`notebooks/train.ipynb`](notebooks/train.ipynb) and import it into a Kaggle notebook (GPU T4 x2, Internet On). Attach `HF_TOKEN` and optional `BLOOM_TELEMETRY_GITHUB_TOKEN` / `bloom-training-metrics` in the Kaggle **web editor** under **Add-ons → Secrets**; the CLI/API cannot attach secrets. Everything is configured in **Cell 1** before anything runs:
 - Model preset (`0.4`, `0.3`, or custom) and session mode (auto-resume latest Hugging Face checkpoint, specific session/step, or from scratch)
-- Duration (`TRAIN_HOURS`, `HARD_STOP_HOURS`, `TARGET_STEP`; default `TARGET_STEP = 0` uses the time budget. Bloom 0.4 uses 65,536 tokens per step)
+- Duration (`TRAIN_HOURS`, `HARD_STOP_HOURS`, `TARGET_STEP`, `SESSION_TOKEN_BUDGET`; defaults leave the stop on the time budget. Set `SESSION_TOKEN_BUDGET` in Cell 1 before running; Cell 2 converts it using 65,536 tokens per step on 0.4)
 - Shard dataset & exact cursor-resume vs `--allow-data-switch` policy
 - Tokens (`HF_TOKEN`, optional `BLOOM_TELEMETRY_GITHUB_TOKEN`) with masked interactive inputs + Kaggle Secrets fallback (never hangs in Save & Run All Commit mode)
 - Explicit run authorization gate, live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/), and PR-only Hugging Face upload (`create_pr=True`).
