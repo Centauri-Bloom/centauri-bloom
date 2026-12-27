@@ -62,6 +62,6 @@ The SHA-256 of the resulting `manifest.json` is `d92f0164dba7481f21202faf6b04299
 
 ## Distribution layout
 
-The builder writes one UTF-8 JSON Lines shard per split under `data/`, with `id` and `text` columns. The repository's dataset guide gives the build and verification commands. [Dataset guide](../../docs/text-dataset.md)
+The builder writes one UTF-8 JSON Lines shard per split under `data/`, with `id` and `text` columns. The repository's dataset guide gives the build and verification commands. [Dataset guide](../../docs/datasets.md)
 
-A future Hugging Face release can place this card and `sources.json` at the root alongside `data/`, `manifest.json`, and `manifest.sha256` after release review. Update the repository documentation links to point to the release commit when copying the card. Check the source terms and applicable jurisdictions before redistributing any artifacts. [Centauri Bloom release policy](../../docs/open-source-ai.md)
+A future Hugging Face release can place this card and `sources.json` at the root alongside `data/`, `manifest.json`, and `manifest.sha256` after release review. Update the repository documentation links to point to the release commit when copying the card. Check the source terms and applicable jurisdictions before redistributing any artifacts. Weights and datasets require separate documented rights and licensing review before publication; see [CONTRIBUTING.md](../../CONTRIBUTING.md).

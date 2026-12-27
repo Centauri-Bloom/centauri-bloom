@@ -11,6 +11,7 @@ Everything is configured in **Cell 1** before any checkpoint download, repositor
 - **Model & session target:** `MODEL_PRESET` (`"0.4"`, `"0.3"`, or `"custom"`), `START_MODE` (`"resume_hf_latest"`, `"resume_hf_specific"`, or `"from_scratch"`), optional `HF_REPO`, `CONFIG_PATH`, `PARENT_SESSION`, `PARENT_STEP`.
 - **Training budget:** `TRAIN_HOURS` (default `10.2`), `HARD_STOP_HOURS` (default `10.6`, safely inside Kaggle's 12h cap), and `TARGET_STEP` (e.g. `30_518` for 2.0B token exposures on 0.4, or `0` for time-budget only).
 - **Shard dataset & resume policy (`SHARD_DATASET` and `DATA_SWITCH_MODE`):**
+  - **Published `s5` shards:** attach Kaggle dataset `westonrosch/bloom-100m-shards-s5`, or download the public Hugging Face mirror [InterstellarNerd8760/bloom-shards-s5](https://huggingface.co/datasets/InterstellarNerd8760/bloom-shards-s5). Details are in [`docs/datasets.md`](datasets.md).
   - **Exact cursor-resume:** when the attached shard dataset's `manifest.json` SHA-256 matches the parent checkpoint, training resumes from the exact saved data cursors without passing `--allow-data-switch`.
   - **Data switch (`--allow-data-switch`):** when switching to a different shard manifest (for example, moving from `s5` to `s6` shards), `--allow-data-switch` resets data cursors to `0` while preserving model weights, optimizer state, step counter, and RNG.
   - Set `DATA_SWITCH_MODE` to `"auto"` (default), `"require-exact"` (fail fast if manifest differs), or `"allow-switch"`.
