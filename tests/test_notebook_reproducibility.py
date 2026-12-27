@@ -124,11 +124,58 @@ def test_universal_train_notebook_setup_and_safety():
     assert "hf_constants.HF_HUB_DISABLE_XET = True" not in cell4
     assert "update_model_card" in cell4
     assert "Important compatibility note" in cell4
-    assert "EntryNotFoundError" in cell4
+    assert "EntryNotFoundError" not in cell4
+    assert "RemoteEntryNotFoundError" not in cell4
+    assert "file_exists" in cell4 or "siblings" in cell4
     assert "refusing to replace it with a generated card" in cell4
     assert "SESSION_TOKEN_BUDGET" in cell2
     assert "RESOLVED_REPO_SHA" in cell3
+    assert "CONFIGURED_TARGET_STEP = CFG[\"TARGET_STEP\"]" in cell2
+    assert "RESOLVED_TARGET_STEP = resolve_target_step" in cell2
+    assert not re.search(r"(?m)^TARGET_STEP = resolve_target_step", cell2)
+    assert "RESOLVED_TARGET_STEP" in cell3
     for pattern in (r"\bhf_[A-Za-z0-9]{20,}\b", r"\bghp_[A-Za-z0-9]{20,}\b", r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"):
         assert not re.search(pattern, joined), f"Hardcoded token pattern {pattern!r} found"
     for forbidden in ("print(hf_token", "print(tel_token", "print(_RUNTIME_SECRETS"):
         assert forbidden not in joined, f"Forbidden secret print {forbidden!r} found"
+
+
+def _cell2_budget_source(cell2: str) -> str:
+    """Extract the Cell 2 lines that read config and resolve the session stop step."""
+    lines = cell2.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("CFG = get_session_config()"))
+    configured = next(i for i, line in enumerate(lines) if "CONFIGURED_TARGET_STEP" in line)
+    budget = next(
+        i for i, line in enumerate(lines)
+        if line.startswith("SESSION_TOKEN_BUDGET = CFG")
+    )
+    resolve_start = next(i for i, line in enumerate(lines) if "resolve_target_step(" in line and i > configured)
+    resolve_end = resolve_start
+    while resolve_end < len(lines) and not lines[resolve_end].rstrip().endswith(")"):
+        resolve_end += 1
+    selected = [lines[start], lines[configured], lines[budget], *lines[resolve_start : resolve_end + 1]]
+    return "\n".join(selected)
+
+
+def test_cell2_rerun_keeps_configured_token_budget():
+    """A second headless Cell 2 pass must still see Cell 1 TARGET_STEP and SESSION_TOKEN_BUDGET."""
+    nb_path = ROOT / "notebooks" / "train.ipynb"
+    cells = [s for _, s in code_cells(nb_path)]
+    cell1, cell2 = cells[0], cells[1]
+    ns = {}
+    exec(cell1, ns)
+    ns["SESSION_TOKEN_BUDGET"] = 5_000_000
+    ns["parent_step"] = 30455
+    ns["tokens_per_step"] = 65536
+    budget_src = _cell2_budget_source(cell2)
+
+    exec(budget_src, ns)
+    first = (ns["CONFIGURED_TARGET_STEP"], ns["SESSION_TOKEN_BUDGET"], ns["RESOLVED_TARGET_STEP"])
+    exec(budget_src, ns)
+    second = (ns["CONFIGURED_TARGET_STEP"], ns["SESSION_TOKEN_BUDGET"], ns["RESOLVED_TARGET_STEP"])
+
+    assert first == (0, 5_000_000, 30455 + 77)
+    assert second == first
+    assert ns["TARGET_STEP"] == 0
+    assert ns["get_session_config"]()["TARGET_STEP"] == 0
+    assert ns["get_session_config"]()["SESSION_TOKEN_BUDGET"] == 5_000_000

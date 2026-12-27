@@ -378,7 +378,7 @@ if not CFG["AUTHORIZE_RUN"]:
 HF_REPO = CFG["HF_REPO"]
 START_MODE = CFG["START_MODE"]
 CONFIGURED_REPO_SHA = CFG["REPO_SHA"]
-TARGET_STEP = CFG["TARGET_STEP"]
+CONFIGURED_TARGET_STEP = CFG["TARGET_STEP"]
 SESSION_TOKEN_BUDGET = CFG["SESSION_TOKEN_BUDGET"]
 TOTAL_TOKENS = CFG["TOTAL_TOKENS"]
 MICRO_BATCH = CFG["MICRO_BATCH"]
@@ -678,29 +678,31 @@ cfg = load_config(config)
 assert param_count(cfg) == EXPECTED_PARAMETERS and not browser_problems(cfg), "config/architecture check failed"
 print(f"Verified architecture: {param_count(cfg):,} parameters | config {EXPECTED_CONFIG_SHA[:12]} | "
       f"tokenizer {EXPECTED_TOKENIZER_SHA[:12]} | total schedule {total_steps:,} steps", flush=True)
-TARGET_STEP = resolve_target_step(parent_step, tokens_per_step, TARGET_STEP, SESSION_TOKEN_BUDGET)
+RESOLVED_TARGET_STEP = resolve_target_step(
+    parent_step, tokens_per_step, CONFIGURED_TARGET_STEP, SESSION_TOKEN_BUDGET
+)
 print(f"tokens/step {tokens_per_step:,} | parent step {parent_step:,} | "
-      f"TARGET_STEP {TARGET_STEP or 'time-budget only'}", flush=True)
+      f"TARGET_STEP {RESOLVED_TARGET_STEP or 'time-budget only'}", flush=True)
 if SESSION_TOKEN_BUDGET:
-    print(f"session token budget {SESSION_TOKEN_BUDGET:,} -> target step {TARGET_STEP:,} "
-          f"({TARGET_STEP - parent_step:,} steps)", flush=True)
-elif TARGET_STEP and TARGET_STEP > parent_step:
-    print(f"TARGET_STEP budget: {(TARGET_STEP - parent_step) * tokens_per_step:,} tokens "
-          f"({TARGET_STEP - parent_step:,} steps)", flush=True)
+    print(f"session token budget {SESSION_TOKEN_BUDGET:,} -> target step {RESOLVED_TARGET_STEP:,} "
+          f"({RESOLVED_TARGET_STEP - parent_step:,} steps)", flush=True)
+elif RESOLVED_TARGET_STEP and RESOLVED_TARGET_STEP > parent_step:
+    print(f"TARGET_STEP budget: {(RESOLVED_TARGET_STEP - parent_step) * tokens_per_step:,} tokens "
+          f"({RESOLVED_TARGET_STEP - parent_step:,} steps)", flush=True)
 else:
     print("token budget: set SESSION_TOKEN_BUDGET in Cell 1 before running; "
           "Cell 2 converts it with the parent step and tokens/step. "
           "0.4 uses 65,536 tokens/step. TARGET_STEP still works if you already know the global stop step.", flush=True)
-print(f"PREPARED Session {session_no} (parent step {parent_step:,} -> target {TARGET_STEP or 'time-budget'}) in {WORK}", flush=True)
+print(f"PREPARED Session {session_no} (parent step {parent_step:,} -> target {RESOLVED_TARGET_STEP or 'time-budget'}) in {WORK}", flush=True)
 '''
 
 SESSION_CELL_3 = '''# Cell 3 — Run Bounded DDP Training with Live Telemetry and Verify Saved Checkpoint.
 run = WORK / "run"
 deadline = T0 + CFG["HARD_STOP_HOURS"] * 3600
-if TARGET_STEP and TARGET_STEP > parent_step:
-    max_steps = TARGET_STEP - parent_step
-elif TARGET_STEP:
-    print(f"Parent step {parent_step:,} already >= TARGET_STEP {TARGET_STEP:,}; continuing on the time budget only", flush=True)
+if RESOLVED_TARGET_STEP and RESOLVED_TARGET_STEP > parent_step:
+    max_steps = RESOLVED_TARGET_STEP - parent_step
+elif RESOLVED_TARGET_STEP:
+    print(f"Parent step {parent_step:,} already >= TARGET_STEP {RESOLVED_TARGET_STEP:,}; continuing on the time budget only", flush=True)
     max_steps = None
 else:
     max_steps = None
@@ -761,7 +763,7 @@ recipe = dict(
     parent_rng_sha256=state["rng_sha256"] if state else None,
     parent_state_sha256=PARENT_STATE_SHA,
     total_steps=total_steps,
-    target_step=TARGET_STEP or None,
+    target_step=RESOLVED_TARGET_STEP or None,
     session_max_steps=max_steps,
     command=cmd,
     data_manifest_sha256=man_sha,
@@ -954,20 +956,27 @@ else:
                     for filename in ("manifest.json", "recipe.json", "train.log"):
                         _stage_file(WORK / filename, train_dir / filename)
                     existing_card = ""
-                    try:
-                        from huggingface_hub import hf_hub_download
-                        from huggingface_hub.errors import EntryNotFoundError, RemoteEntryNotFoundError
-                        card_path = hf_hub_download(
-                            HF_REPO, "README.md", repo_type="model", revision=info.sha, token=api.token
+                    siblings = getattr(info, "siblings", None)
+                    if siblings is not None:
+                        readme_exists = any(getattr(item, "rfilename", None) == "README.md" for item in siblings)
+                    else:
+                        readme_exists = api.file_exists(
+                            HF_REPO, "README.md", repo_type="model", revision=info.sha
                         )
-                        existing_card = Path(card_path).read_text()
-                    except (EntryNotFoundError, RemoteEntryNotFoundError):
+                    if readme_exists:
+                        try:
+                            from huggingface_hub import hf_hub_download
+                            card_path = hf_hub_download(
+                                HF_REPO, "README.md", repo_type="model", revision=info.sha, token=api.token
+                            )
+                            existing_card = Path(card_path).read_text()
+                        except Exception as card_exc:
+                            raise RuntimeError(
+                                "Failed to fetch the existing Hugging Face README.md; "
+                                "refusing to replace it with a generated card. Retry Cell 4 only."
+                            ) from card_exc
+                    else:
                         print("MODEL_CARD_MISSING: repo has no README.md; writing a default card", flush=True)
-                    except Exception as card_exc:
-                        raise RuntimeError(
-                            "Failed to fetch the existing Hugging Face README.md; "
-                            "refusing to replace it with a generated card. Retry Cell 4 only."
-                        ) from card_exc
                     model_card = update_model_card(
                         existing_card,
                         repo_name=HF_REPO.split("/")[-1],
