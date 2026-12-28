@@ -8,14 +8,18 @@ An independent, open-source experiment in training small language models from ra
 
 ## Current status & models
 
-Bloom Text 0.4 (**197,655,552 parameters**, 4B-token schedule / 61,036 steps) is actively pretraining. **Session 6** finished on Kaggle at **step 30,455** (**1,995,898,880** token exposures, train loss `3.1046`, val `0.9202` bpb) after stopping on its time budget, short of the step 30,518 target. That checkpoint is not on Hugging Face yet, because publishing was skipped when the Kaggle `HF_TOKEN` secret was missing. The latest public checkpoint remains **Session 5 (step 22,888, 1.50B token exposures, val `0.9346` bpb)** on [`Centauri-Bloom/Bloom-Text-0.4`](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4). The [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) now includes the recorded Session 6 telemetry.
+Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 7**, at **step 30,532** (**2,000,945,152** cumulative token exposures, held-out **0.920035** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/50e2181cc0bb70ae8f08c2002c86c1da38283bff). The target is provisional and subject to evaluation and available compute. Session 8 has been submitted to Kaggle; a queued job is not a completed or published checkpoint. Check the [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) for recorded telemetry.
 
 | Generation | Base model | Instruction-tuned variant |
 |---|---|---|
 | 0.1 | [Text 0.1](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.1) (~14.0M) | Historical experiments |
 | 0.2 | [Text 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.2) (~50M) | [Chat 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.2) |
 | 0.3 | [Text 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/8) (98.4M) | [Chat 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/9) |
-| 0.4 | [Text 0.4, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4) (197.7M, public step 22,888 / 1.50B exposures). Session 6 reached step 30,455 / 1.996B exposures on Kaggle and is not published yet. | Planned after base pretraining |
+| 0.4 | [Text 0.4, session 7](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/50e2181cc0bb70ae8f08c2002c86c1da38283bff) (197.7M, step 30,532 / 2.001B exposures) | Planned after base pretraining |
+
+## Contribute
+
+Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/InterstellarNerd8760/centauri-bloom/issues). Useful entry points include [CPU GGUF inference verification](https://github.com/InterstellarNerd8760/centauri-bloom/issues/72), [dataset audits](https://github.com/InterstellarNerd8760/centauri-bloom/issues/11), and [Wikipedia stage preparation](https://github.com/InterstellarNerd8760/centauri-bloom/issues/83). These tasks do not require a GPU. Coordinate any training run before starting it.
 
 ## Train Bloom (primary contributor entrypoint)
 
