@@ -25,6 +25,25 @@ Regenerate `notebooks/train.ipynb` after editing its generator:
 python notebooks/build_train_notebook.py
 ```
 
+## Headless runs and Offstage Macs
+
+`notebooks/run_headless.py` runs the same four notebook cells without Jupyter. Any Cell 1 setting can be overridden with a `BLOOM_<SETTING>` environment variable, for example:
+
+```sh
+BLOOM_AUTHORIZE_RUN=1 BLOOM_PARENT_REVISION=refs/pr/4 BLOOM_SHARD_DATASET=InterstellarNerd8760/bloom-shards-s5 \
+  BLOOM_TRAIN_HOURS=10 BLOOM_PUBLISH_AS_HF_PR=true HF_TOKEN=... python notebooks/run_headless.py
+```
+
+`BLOOM_PARENT_REVISION` resumes from an unmerged Hugging Face PR (`refs/pr/N`) instead of `main`.
+
+[`.github/workflows/train-offstage.yml`](../.github/workflows/train-offstage.yml) runs this on Offstage Mac Studios (Apple GPU via MPS). Each run trains one bounded session, backs up checkpoints to its Hugging Face PR every 30 minutes, publishes the final checkpoint, and queues the next session from that PR until `chain_remaining` reaches 0 or the token target is reached. One-time setup:
+
+1. The repository must be owned by a GitHub organization connected in the [Offstage console](https://console.offstage.cloud/ci); Offstage's open-source credit covers these runners.
+2. Add an `HF_TOKEN` repository secret with write access to the Hugging Face model repo. Telemetry uses the job's own GitHub token.
+3. Start it from **Actions → Train Bloom on Offstage → Run workflow**, or `gh workflow run train-offstage.yml -f parent_revision=refs/pr/4`.
+
+Each session opens its own Hugging Face PR; review and merge them in order.
+
 ## Local CLI training & shard building
 
 Install the unified package with training and test extras:

@@ -1,0 +1,94 @@
+name: Train Bloom on Offstage
+
+# Runs one bounded training session on an Offstage Mac Studio (Apple GPU via MPS),
+# publishes the result as a Hugging Face PR, then queues the next session.
+# Requires: repo owned by a GitHub org connected in the Offstage console, and an
+# HF_TOKEN repository secret with write access to the target Hugging Face repo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      parent_revision:
+        description: "HF revision to resume from: blank = main, or an unmerged PR like refs/pr/4"
+        default: ""
+      train_hours:
+        description: "Training hours for this session"
+        default: "10"
+      target_step:
+        description: "Stop at this global step (0 = time budget only)"
+        default: "0"
+      chain_remaining:
+        description: "How many more sessions to queue automatically after this one (0 = stop after this session)"
+        default: "20"
+
+concurrency:
+  group: bloom-offstage-training
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # live telemetry pushes to the training-telemetry branch
+  actions: write    # queue the next session
+
+jobs:
+  train:
+    runs-on: offstage-macos
+    timeout-minutes: 780
+    env:
+      UV_INSTALL_DIR: ${{ runner.temp }}/uv
+      UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+      UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
+      HF_HOME: ${{ runner.temp }}/hf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Python and dependencies
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$UV_INSTALL_DIR:$PATH"
+          uv venv --python 3.11 .venv
+          uv pip install --python .venv/bin/python -e ".[train]"
+          .venv/bin/python -m bloom.hardware_report
+
+      - name: Train, verify and publish
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          BLOOM_TELEMETRY_GITHUB_TOKEN: ${{ github.token }}
+          BLOOM_AUTHORIZE_RUN: "1"
+          BLOOM_PLATFORM_LABEL: Offstage
+          BLOOM_REPO_SHA: ${{ github.sha }}
+          BLOOM_CODE_REPO: https://github.com/${{ github.repository }}.git
+          BLOOM_PARENT_REVISION: ${{ inputs.parent_revision }}
+          BLOOM_SHARD_DATASET: InterstellarNerd8760/bloom-shards-s5
+          BLOOM_RUNS: ${{ runner.temp }}/bloom-runs
+          BLOOM_COLAB_DRIVE_DIR: ""
+          BLOOM_TRAIN_HOURS: ${{ inputs.train_hours }}
+          BLOOM_TARGET_STEP: ${{ inputs.target_step }}
+          BLOOM_PUBLISH_AS_HF_PR: "true"
+          BLOOM_ALLOW_PUBLISH_ON_MOVED_MAIN: "true"
+          BLOOM_HF_BACKUP_EVERY_MIN: "30"
+          BLOOM_TELEMETRY: "true"
+          BLOOM_TELEMETRY_GITHUB_REPO: ${{ github.repository }}
+          BLOOM_RESULT_FILE: ${{ runner.temp }}/bloom-result.json
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Add an HF_TOKEN repository secret with write access"; exit 1; }
+          # Hard stop leaves time after the training budget for shard download, verification and upload.
+          export BLOOM_HARD_STOP_HOURS="$(awk -v h="$BLOOM_TRAIN_HOURS" 'BEGIN { print h + 0.5 }')"
+          .venv/bin/python notebooks/run_headless.py
+
+      - name: Queue next session
+        if: success() && inputs.chain_remaining != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ runner.temp }}/bloom-result.json
+        run: |
+          step=$(jq -r .step "$RESULT"); total=$(jq -r .total_steps "$RESULT"); rev=$(jq -r .pr_rev "$RESULT")
+          target="${{ inputs.target_step }}"
+          if [ "$step" -ge "$total" ] || { [ "$target" != "0" ] && [ "$step" -ge "$target" ]; }; then
+            echo "Reached step $step; not queueing another session."; exit 0
+          fi
+          gh workflow run train-offstage.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            -f parent_revision="$rev" -f train_hours="${{ inputs.train_hours }}" \
+            -f target_step="$target" -f chain_remaining="$(( ${{ inputs.chain_remaining }} - 1 ))"
+          echo "Queued next session from $rev"

@@ -49,8 +49,10 @@ HF_REPO = ""                   # blank = preset default ("Centauri-Bloom/Bloom-T
 CONFIG_PATH = ""               # blank = preset default ("configs/bloom-0.4-200m.json" for 0.4, "configs/bloom-0.3-100m.json" for 0.3)
 PARENT_SESSION = None          # None = auto-discover newest training/session-*/checkpoints/step-* on HF main (or set e.g. 5)
 PARENT_STEP = None             # None = newest step in that session (or set e.g. 22888)
+PARENT_REVISION = ""           # HF revision to resume from: "" = main, or an unmerged PR such as "refs/pr/4"
 REPO_REF = "{REF}"
 REPO_SHA = "{SHA}"
+CODE_REPO = "https://github.com/InterstellarNerd8760/centauri-bloom.git"  # where the pinned training code is fetched
 
 # ---- 2. Training Budget & Hyperparameters (blank/0 = preset or checkpoint defaults) ----
 TARGET_STEP = 0           # stop at this global step (e.g. 30,518 = 2.0B exposures on 0.4); 0 = time-budget only
@@ -97,6 +99,29 @@ ALLOW_PUBLISH_ON_MOVED_MAIN = False  # refuse to open a PR if HF main moved whil
 # In non-interactive Kaggle "Save Version -> Save & Run All (Commit)" mode, set AUTHORIZE_RUN = True here
 # (or set environment variable BLOOM_AUTHORIZE_RUN=1) before committing so the run never hangs.
 AUTHORIZE_RUN = os.environ.get("BLOOM_AUTHORIZE_RUN", "").strip().lower() in ("1", "true", "yes")
+
+
+def _apply_env_overrides(ns):
+    """Headless runs (CI, Offstage, scripts) set BLOOM_<SETTING> instead of editing this cell."""
+    import ast
+    for name, default in list(ns.items()):
+        if not name.isupper() or name.startswith("_") or name == "AUTHORIZE_RUN":
+            continue
+        raw = os.environ.get("BLOOM_" + name)
+        if raw is None or not isinstance(default, (str, int, float, bool, type(None))):
+            continue
+        if isinstance(default, bool):
+            ns[name] = raw.strip().lower() in ("1", "true", "yes", "on")
+        elif isinstance(default, str):
+            ns[name] = raw
+        else:
+            try:
+                ns[name] = ast.literal_eval(raw.strip()) if raw.strip() else default
+            except (ValueError, SyntaxError):
+                raise ValueError(f"BLOOM_{{name}}={{raw!r}} is not a valid value for {{name}}") from None
+
+
+_apply_env_overrides(globals())
 
 MODEL_PRESETS = {{
     "0.4": {{
@@ -227,6 +252,8 @@ def get_session_config():
         "EXPECTED_PARAMETERS": preset["expected_parameters"],
         "PARENT_SESSION": parent_session,
         "PARENT_STEP": parent_step,
+        "PARENT_REVISION": (PARENT_REVISION or "").strip(),
+        "CODE_REPO": CODE_REPO.strip(),
         "REPO_REF": REPO_REF,
         "REPO_SHA": REPO_SHA,
         "TARGET_STEP": target_step,
@@ -287,7 +314,8 @@ def print_authorization_summary(cfg=None):
 
 
 # Render interactive configuration widgets when running interactively (skipped in headless Kaggle Commit mode so it never hangs).
-_is_batch_commit = os.environ.get("KAGGLE_KERNEL_RUN_TYPE", "").strip().lower() == "batch"
+_is_batch_commit = (os.environ.get("KAGGLE_KERNEL_RUN_TYPE", "").strip().lower() == "batch"
+                    or os.environ.get("BLOOM_HEADLESS", "").strip().lower() in ("1", "true", "yes"))
 if not _is_batch_commit:
     try:
         import ipywidgets as widgets
@@ -337,7 +365,7 @@ print_authorization_summary()
 '''
 
 SESSION_CELL_2 = '''# Cell 2 — Verify Authorization, Pull Latest HF Checkpoint (or Init Session 1), and Verify Shards.
-import hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import hashlib, json, math, os, platform, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 import torch
 
@@ -370,6 +398,7 @@ SHARD_DATASET = CFG["SHARD_DATASET"]
 DATA_SWITCH_MODE = CFG["DATA_SWITCH_MODE"]
 IS_KAGGLE = Path("/kaggle/working").is_dir()
 IS_COLAB = Path("/content").is_dir() and not IS_KAGGLE
+RUN_PLATFORM = os.environ.get("BLOOM_PLATFORM_LABEL") or ("Kaggle" if IS_KAGGLE else "Colab" if IS_COLAB else "local")
 DEVICE = "cuda" if torch.cuda.is_available() else (
     "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu")
 INPUT = Path("/kaggle/input") if IS_KAGGLE else Path(os.environ.get("BLOOM_SHARDS", "data/shards")).expanduser().resolve()
@@ -492,7 +521,7 @@ print(f"shards: {shards} | tokenizer {tok_sha[:12]} | manifest {man_sha[:12]} | 
 repo = Path(tempfile.mkdtemp(prefix="bloom-code-"))
 subprocess.run(["git", "init", "-q", str(repo)], check=True)
 subprocess.run(["git", "-C", str(repo), "fetch", "--depth=1", "--quiet",
-                "https://github.com/InterstellarNerd8760/centauri-bloom.git", REPO_SHA], check=True, timeout=180)
+                CFG["CODE_REPO"], REPO_SHA], check=True, timeout=180)
 subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach", "FETCH_HEAD"], check=True)
 assert subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip() == REPO_SHA
 code = repo
@@ -505,6 +534,7 @@ print("code:", code, "| commit", REPO_SHA, flush=True)
 # ---- Resolve parent checkpoint (HF resume vs from_scratch) ----
 resume_dir = None
 PARENT_REVISION = None
+BASE_MAIN_REVISION = None
 parent_session_no = 0
 parent_step = 0
 PARENT_STATE_SHA = None
@@ -538,11 +568,14 @@ if START_MODE == "from_scratch":
         "total_steps": total_steps,
     }
     mix = str((man.get("plan") or {}).get("mix") or "custom")
-    data_stage = f"session-1 {mix} (Kaggle)"
+    data_stage = f"session-1 {mix} ({RUN_PLATFORM})"
 else:
     from huggingface_hub import HfApi
     hf_public = HfApi()
-    PARENT_REVISION = hf_public.model_info(HF_REPO).sha
+    BASE_MAIN_REVISION = hf_public.model_info(HF_REPO).sha
+    PARENT_REVISION = (hf_public.model_info(HF_REPO, revision=CFG["PARENT_REVISION"]).sha
+                       if CFG["PARENT_REVISION"] else BASE_MAIN_REVISION)
+    print(f"Resuming from {HF_REPO}@{CFG['PARENT_REVISION'] or 'main'} ({PARENT_REVISION[:12]})", flush=True)
     repo_files = hf_public.list_repo_files(HF_REPO, revision=PARENT_REVISION)
     found = []
     for repo_path in repo_files:
@@ -626,7 +659,7 @@ else:
         )
     ALLOW_DATA_SWITCH = not same_data
     mix = str((man.get("plan") or {}).get("mix") or ("same" if same_data else "new"))
-    data_stage = f"session-{parent_session_no} manifest (Kaggle)" if same_data else f"Bloom shards {mix} (Kaggle)"
+    data_stage = f"session-{parent_session_no} manifest ({RUN_PLATFORM})" if same_data else f"Bloom shards {mix} ({RUN_PLATFORM})"
     print(
         "data policy: EXACT CURSOR-RESUME (manifest matches parent; --allow-data-switch NOT passed)"
         if same_data else
@@ -703,7 +736,8 @@ if CFG["TELEMETRY"]:
         "--telemetry-session", f"bloom-{CFG['MODEL_PRESET']}-s{session_no}",
         "--telemetry-session-number", str(session_no),
         "--telemetry-dataset-stage", data_stage,
-        "--telemetry-hardware", (f"{NPROC}x {torch.cuda.get_device_name(0)}" if DEVICE == "cuda" else DEVICE),
+        "--telemetry-hardware", (f"{NPROC}x {torch.cuda.get_device_name(0)}" if DEVICE == "cuda" else
+                                 f"Apple {platform.machine()} (MPS)" if DEVICE == "mps" else DEVICE),
         "--telemetry-git-revision", REPO_SHA,
     ]
     tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics"))
@@ -916,6 +950,7 @@ publish_meta = {
     "model_preset": CFG["MODEL_PRESET"],
     "hf_repo": HF_REPO,
     "parent_revision": PARENT_REVISION,
+    "base_main_revision": BASE_MAIN_REVISION,
     "parent_session": parent_session_no,
     "parent_step": parent_step,
     "session": session_no,
@@ -1035,9 +1070,10 @@ else:
                 who = api.whoami()
                 print("Authenticated to Hugging Face as:", who.get("name") or who.get("fullname") or "account verified", flush=True)
                 info = api.repo_info(HF_REPO, repo_type="model")
-                if PARENT_REVISION and info.sha != PARENT_REVISION and not allow_moved:
-                    print(f"PUBLISH_SKIPPED_MAIN_MOVED: {HF_REPO} main is now {info.sha[:12]} but training started from "
-                          f"{PARENT_REVISION[:12]}. Inspect the new main; set ALLOW_PUBLISH_ON_MOVED_MAIN = True in Cell 1 "
+                base_main = meta.get("base_main_revision") or PARENT_REVISION
+                if base_main and info.sha != base_main and not allow_moved:
+                    print(f"PUBLISH_SKIPPED_MAIN_MOVED: {HF_REPO} main is now {info.sha[:12]} but was "
+                          f"{base_main[:12]} when training started. Inspect the new main; set ALLOW_PUBLISH_ON_MOVED_MAIN = True in Cell 1 "
                           "to open the PR anyway.", flush=True)
                 else:
                     stage = WORK_ROOT / f".bloom-s{SESSION_NO}-hf-stage"
