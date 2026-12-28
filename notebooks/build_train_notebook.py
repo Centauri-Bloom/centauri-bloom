@@ -34,7 +34,7 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 
 **Contributor runs:** Set `AUTHORIZE_RUN` after reviewing the configuration. Checkpoints stay in the run output when publishing is off. Use your own credentials in Kaggle Secrets or environment variables only if you opt into publishing or live telemetry. Never put tokens in cells or commits.
 
-**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -71,7 +71,9 @@ EVAL_EVERY_STEPS, EVAL_WINDOWS, LOG_EVERY = 400, 8, 1
 #   training resumes from the exact saved data cursors without passing --allow-data-switch.
 # Data switch (--allow-data-switch): when using a DIFFERENT shard manifest (e.g. switching from s5 to s6 shards),
 #   --allow-data-switch resets data cursors to 0 while preserving model weights, optimizer state, step counter, and RNG.
-SHARD_DATASET = ""             # optional folder name under /kaggle/input; blank = auto-detect the one attached Bloom shard dataset
+SHARD_DATASET = ""             # blank = auto-detect the one attached Bloom shard dataset under /kaggle/input;
+                               # a folder name selects one attached dataset; "owner/name" (or "owner/name@revision")
+                               # downloads that Hugging Face dataset instead, so nothing needs attaching in Kaggle
 DATA_SWITCH_MODE = "auto"      # "auto" (exact cursor-resume if manifest matches, --allow-data-switch if different)
                                # "require-exact" (fail fast if manifest differs from parent checkpoint)
                                # "allow-switch" (explicitly permit --allow-data-switch on a new manifest)
@@ -83,7 +85,8 @@ TELEMETRY_SITE_URL = "https://westonrosch.com/projects/centauri-bloom/training/"
 TELEMETRY_MODEL = ""           # blank = preset default ("bloom-text-0.4" or "bloom-text-0.3")
 TELEMETRY_LINEAGE = ""         # blank = preset default
 TELEMETRY_GITHUB_REPO = "InterstellarNerd8760/centauri-bloom"
-
+TELEMETRY_PUSH_EVERY_MIN = 5   # heartbeat commits to the training-telemetry branch at most this often;
+                               # checkpoints, validation and failures still push immediately
 PUBLISH_AS_HF_PR = False        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
 ALLOW_PUBLISH_ON_MOVED_MAIN = False  # refuse to open a PR if HF main moved while training
 
@@ -225,6 +228,7 @@ def get_session_config():
         "TELEMETRY_MODEL": TELEMETRY_MODEL.strip() or preset["telemetry_model"],
         "TELEMETRY_LINEAGE": TELEMETRY_LINEAGE.strip() or preset["telemetry_lineage"],
         "TELEMETRY_GITHUB_REPO": TELEMETRY_GITHUB_REPO.strip(),
+        "TELEMETRY_PUSH_EVERY_MIN": max(1.0, float(TELEMETRY_PUSH_EVERY_MIN)),
         "PUBLISH_AS_HF_PR": publish_pr,
         "ALLOW_PUBLISH_ON_MOVED_MAIN": allow_moved,
         "AUTHORIZE_RUN": authorize,
@@ -386,6 +390,15 @@ if DEVICE == "cuda":
 elif NPROC != 1:
     raise RuntimeError("CPU and MPS require NPROC=1")
 print("Device:", DEVICE, "| processes:", NPROC, flush=True)
+if re.fullmatch(r"[\\w.-]+/[\\w.-]+(@[\\w./-]+)?", SHARD_DATASET or "") and not (INPUT / SHARD_DATASET).exists():
+    from huggingface_hub import snapshot_download
+    _hf_shards, _, _hf_rev = SHARD_DATASET.partition("@")
+    # Outside /kaggle/working so multi-GB shards never land in the Kaggle output.
+    INPUT = Path(tempfile.gettempdir()) / "bloom-shards" / _hf_shards.replace("/", "--")
+    print(f"Downloading shard dataset {_hf_shards}@{_hf_rev or 'main'} from Hugging Face -> {INPUT}", flush=True)
+    snapshot_download(_hf_shards, repo_type="dataset", revision=_hf_rev or None, local_dir=str(INPUT),
+                      token=get_secret("HF_TOKEN") or None)
+    SHARD_DATASET = ""
 assert INPUT.is_dir(), f"Shard input directory not found: {INPUT}. Set BLOOM_SHARDS locally."
 entry_names = sorted(p.name for p in INPUT.iterdir())
 print("Shard input:", INPUT, "| entries:", entry_names, flush=True)
@@ -648,7 +661,8 @@ if CFG["TELEMETRY"]:
     if tel_token and CFG["TELEMETRY_GITHUB_REPO"]:
         train_env["BLOOM_TELEMETRY_GITHUB_TOKEN"] = tel_token
         del tel_token
-        cmd += ["--telemetry-github-repo", CFG["TELEMETRY_GITHUB_REPO"], "--telemetry-push-interval-s", "30"]
+        cmd += ["--telemetry-github-repo", CFG["TELEMETRY_GITHUB_REPO"],
+                "--telemetry-push-interval-s", str(int(CFG["TELEMETRY_PUSH_EVERY_MIN"] * 60))]
         live_push = True
         print(f"live telemetry: pushing updates to {CFG['TELEMETRY_GITHUB_REPO']} -> {CFG['TELEMETRY_SITE_URL']}", flush=True)
     else:

@@ -193,3 +193,31 @@ def test_live_github_status_pusher_failure_is_isolated(tmp_path):
     assert not t.disabled
     rows = read(t)
     assert len(rows) == 2 and rows[-1]["status"] == "completed"
+
+
+def test_live_pusher_commits_as_bot_and_falls_back_on_rejected_identity():
+    import io
+    import urllib.error
+    from bloom.pretrain.telemetry import DEFAULT_COMMIT_IDENTITY, _GitHubStatusPusher
+
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    puts = []
+
+    def fake_urlopen(req, timeout=10.0):
+        if req.get_method() == "GET":
+            raise urllib.error.HTTPError(req.full_url, 404, "missing", {}, None)
+        body = json.loads(req.data.decode("utf-8"))
+        puts.append(body)
+        if len(puts) == 1:
+            raise urllib.error.HTTPError(req.full_url, 422, "invalid author", {}, None)
+        return _Resp(b"{}")
+
+    pusher = _GitHubStatusPusher(repo="o/r", branch="training-telemetry", path="status.json",
+                                 token="t", interval_s=300, opener=fake_urlopen)
+    pusher.close()
+    pusher._push_batch([{"session_id": "s", "sequence": 1, "event_type": "heartbeat"}])
+    assert puts[0]["author"] == puts[0]["committer"] == DEFAULT_COMMIT_IDENTITY
+    assert "author" not in puts[1] and "committer" not in puts[1]

@@ -27,6 +27,8 @@ PUBLIC_SOURCES = {"fineweb-edu", "cosmopedia-v2", "finemath", "arithmetic",
                   "goodwiki", "wikipedia", "youtube-commons", "stackexchange",
                   "tinystories", "_all"}
 STOP_REASONS = {"finished", "time budget", "deadline", "max steps"}
+# Unlinked identity so automated pushes never count toward a maintainer's contribution graph.
+DEFAULT_COMMIT_IDENTITY = {"name": "Bloom Telemetry Bot", "email": "telemetry-bot@centauri-bloom.invalid"}
 URGENT_EVENTS = {"run_started", "validation", "checkpoint_local", "run_completed", "run_failed"}
 
 
@@ -89,8 +91,12 @@ def add_arguments(p):
                    help="file path in branch for live status.json pushes (default: status.json)")
     p.add_argument("--telemetry-github-token-env", default="BLOOM_TELEMETRY_GITHUB_TOKEN",
                    help="env var name holding GitHub PAT with Contents:write on the telemetry repo")
-    p.add_argument("--telemetry-push-interval-s", type=float, default=30.0,
-                   help="minimum seconds between live heartbeat pushes (default: 30)")
+    p.add_argument("--telemetry-push-interval-s", type=float, default=300.0,
+                   help="minimum seconds between live heartbeat pushes; each push is one commit (default: 300)")
+    p.add_argument("--telemetry-commit-name", default=DEFAULT_COMMIT_IDENTITY["name"],
+                   help="author/committer name for telemetry commits")
+    p.add_argument("--telemetry-commit-email", default=DEFAULT_COMMIT_IDENTITY["email"],
+                   help="author/committer email for telemetry commits; keep it unlinked from any GitHub account")
     p.add_argument("--telemetry-heartbeat-s", type=float, default=None,
                    help="emit telemetry heartbeat at least every N seconds (defaults to push interval when live push is on)")
 
@@ -98,11 +104,12 @@ def add_arguments(p):
 class _GitHubStatusPusher:
     """Non-blocking background pusher updating schema_version=1 status.json via GitHub Contents API."""
 
-    def __init__(self, *, repo, branch, path, token, interval_s=30.0, timeout_s=10.0,
-                 api_base="https://api.github.com", opener=None):
+    def __init__(self, *, repo, branch, path, token, interval_s=300.0, timeout_s=10.0,
+                 api_base="https://api.github.com", opener=None, identity=None):
         self.repo, self.branch, self.path = _validate_github_target(repo, branch, path)
         self._token = token
         self.interval_s = max(0.0, float(interval_s))
+        self.identity = dict(identity or DEFAULT_COMMIT_IDENTITY)
         self.timeout_s = float(timeout_s)
         self.api_base = api_base.rstrip("/")
         self._opener = opener or urllib.request.urlopen
@@ -191,7 +198,7 @@ class _GitHubStatusPusher:
         return doc, body.get("sha")
 
     def _push_batch(self, batch):
-        for attempt in range(2):
+        for attempt in range(3):
             doc, sha = self._get_current()
             events = doc["events"]
             seen = {(e.get("session_id"), e.get("sequence")) for e in events if isinstance(e, dict)}
@@ -212,6 +219,8 @@ class _GitHubStatusPusher:
                 "content": encoded,
                 "branch": self.branch,
             }
+            if self.identity:
+                payload["author"] = payload["committer"] = self.identity
             if sha:
                 payload["sha"] = sha
             req = urllib.request.Request(
@@ -225,7 +234,11 @@ class _GitHubStatusPusher:
                     resp.read()
                 return
             except urllib.error.HTTPError as exc:
-                if exc.code == 409 and attempt == 0:
+                if exc.code == 422 and self.identity:
+                    # Identity rejected: fall back to token-owner attribution rather than losing live status.
+                    self.identity = {}
+                    continue
+                if exc.code == 409 and attempt < 2:
                     continue
                 raise
 
@@ -304,7 +317,11 @@ class Telemetry:
                         branch=getattr(args, "telemetry_github_branch", "training-telemetry"),
                         path=getattr(args, "telemetry_github_path", "status.json"),
                         token=token,
-                        interval_s=getattr(args, "telemetry_push_interval_s", 30.0),
+                        interval_s=getattr(args, "telemetry_push_interval_s", 300.0),
+                        identity={
+                            "name": getattr(args, "telemetry_commit_name", None) or DEFAULT_COMMIT_IDENTITY["name"],
+                            "email": getattr(args, "telemetry_commit_email", None) or DEFAULT_COMMIT_IDENTITY["email"],
+                        },
                     )
                 except Exception:
                     _warn("warning: live telemetry push misconfigured; local telemetry continues")
