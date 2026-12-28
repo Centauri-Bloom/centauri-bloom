@@ -221,3 +221,22 @@ def test_live_pusher_commits_as_bot_and_falls_back_on_rejected_identity():
     pusher._push_batch([{"session_id": "s", "sequence": 1, "event_type": "heartbeat"}])
     assert puts[0]["author"] == puts[0]["committer"] == DEFAULT_COMMIT_IDENTITY
     assert "author" not in puts[1] and "committer" not in puts[1]
+
+
+def test_explicit_session_number_in_snapshot(tmp_path):
+    from bloom.pretrain.telemetry import Telemetry, add_arguments
+    import argparse
+
+    p = argparse.ArgumentParser()
+    add_arguments(p)
+    args = p.parse_args(["--telemetry", "--telemetry-model", "bloom-text-0.4",
+                         "--telemetry-lineage", "bloom04", "--telemetry-session", "bloom-0.4-s9",
+                         "--telemetry-session-number", "9"])
+    args.seed, args.eval_windows, args.time_budget_s, args.max_steps_this_session = 1, 1, 60.0, 10
+    t = Telemetry(args, out=tmp_path, start_step=0, start_tokens=0, target_step=10,
+                  tokens_per_step=64, corpus_tokens=640, parameters=100,
+                  architecture={"vocab_size": 16, "context": 8, "width": 16, "heads": 2, "layers": 1}, t0=0.0)
+    t.emit("run_started", step=0, tokens_seen=0, skipped_steps=0)
+    t.close(timeout=5.0)
+    rows = [json.loads(r) for r in (tmp_path / "telemetry-bloom-0.4-s9.jsonl").read_text().splitlines()]
+    assert rows[0]["session_number"] == 9

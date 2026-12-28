@@ -78,6 +78,8 @@ def add_arguments(p):
     p.add_argument("--telemetry-model", default=None, help="public model label/ID; required when enabled")
     p.add_argument("--telemetry-lineage", default=None, help="public lineage ID; required when enabled")
     p.add_argument("--telemetry-session", default=None, help="unique public session ID; required when enabled")
+    p.add_argument("--telemetry-session-number", type=int, default=None,
+                   help="explicit positive session number (e.g. 9 for Session 9)")
     p.add_argument("--telemetry-dataset-stage", default=None, help="public short dataset stage label")
     p.add_argument("--telemetry-hardware", default=None, help="public short hardware label")
     p.add_argument("--telemetry-git-revision", default=None, help="public exact 40-hex source commit, if known")
@@ -257,6 +259,11 @@ class Telemetry:
     def __init__(self, args, *, out, start_step, start_tokens, target_step, tokens_per_step,
                  corpus_tokens, parameters, architecture, t0):
         self.path = Path(out) / f"telemetry-{_id(args.telemetry_session)}.jsonl"
+        session_number = getattr(args, "telemetry_session_number", None)
+        if session_number is not None:
+            session_number = int(session_number)
+            if session_number < 1:
+                raise ValueError("session number must be a positive integer")
         rev = args.telemetry_git_revision
         if rev is not None and not re.fullmatch(r"[0-9a-f]{40}", rev):
             raise ValueError("git revision must be pinned hexadecimal SHA or omitted")
@@ -276,7 +283,8 @@ class Telemetry:
         self.state = {
             "schema_version": SCHEMA_VERSION, "model_id": _id(args.telemetry_model),
             "lineage_id": _id(args.telemetry_lineage), "session_id": _id(args.telemetry_session),
-            "git_revision": rev, "dataset_stage": _label(args.telemetry_dataset_stage),
+            "session_number": session_number, "git_revision": rev,
+            "dataset_stage": _label(args.telemetry_dataset_stage),
             "hardware": _label(args.telemetry_hardware), "parameters": int(parameters),
             "architecture": {k: int(architecture[k]) for k in ("vocab_size", "context", "width", "heads", "layers")},
             "corpus_tokens": int(corpus_tokens), "target_step": int(target_step),
