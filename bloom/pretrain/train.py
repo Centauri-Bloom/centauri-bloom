@@ -191,13 +191,19 @@ def evaluate(model, windows, device, use_amp, batch=8):
     return out
 
 
+def resolve_device(requested, local_rank, cuda_available):
+    """Resolve an unindexed CUDA request to this process's local GPU."""
+    if requested == "cuda":
+        return f"cuda:{local_rank}"
+    if requested:
+        return requested
+    return f"cuda:{local_rank}" if cuda_available else "cpu"
+
+
 def main(argv=None):
     a = parse_args(argv)
     rank, world, local_rank = _dist()
-    if a.device:
-        device = a.device
-    else:
-        device = f"cuda:{local_rank}" if torch.cuda.is_available() else "cpu"
+    device = resolve_device(a.device, local_rank, torch.cuda.is_available())
     if device.startswith("cuda"):
         torch.cuda.set_device(device)
     use_amp = device.startswith("cuda")
