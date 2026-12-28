@@ -33,15 +33,20 @@ jobs:
   train:
     runs-on: offstage-macos
     timeout-minutes: 780
-    env:
-      UV_INSTALL_DIR: ${{ runner.temp }}/uv
-      UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
-      UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
-      HF_HOME: ${{ runner.temp }}/hf
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      # runner.temp is not available in job-level env, so derive paths here.
+      - name: Set working paths
+        run: |
+          {
+            echo "UV_INSTALL_DIR=$RUNNER_TEMP/uv"
+            echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/uv-python"
+            echo "UV_CACHE_DIR=$RUNNER_TEMP/uv-cache"
+            echo "HF_HOME=$RUNNER_TEMP/hf"
+          } >> "$GITHUB_ENV"
 
       - name: Install Python and dependencies
         run: |
