@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-SHA = sys.argv[1] if len(sys.argv) > 1 else "f72c43d6d17d29a970bf222a6420fe085850b8bc"
+SHA = sys.argv[1] if len(sys.argv) > 1 else "a4b1bac19c7e96cf7b5fd36c2c0068886deb46dd"
 REF = "main"
 HERE = Path(__file__).resolve().parent
 
