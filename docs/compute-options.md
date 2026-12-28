@@ -5,7 +5,7 @@ Choose a provider according to the workload. CI credits generally cover build ru
 | Option | Use | Conditions |
 | --- | --- | --- |
 | [Kaggle Notebooks](https://www.kaggle.com/code) | Bounded GPU training | Availability and quotas vary. Attach compatible shards and use the universal notebook. |
-| [Offstage](https://console.offstage.cloud/ci) | macOS CI runners and PR workflows | Confirm standalone Mac Studio training and workload coverage with the provider before provisioning. |
+| [Offstage](https://console.offstage.cloud/ci) | Mac Studio GitHub Actions runners (`runs-on: offstage-macos`) | Open-source credit covers CI runners only, not standalone sandboxes. Requires an organization-owned repository. See [`train-offstage.yml`](../.github/workflows/train-offstage.yml) and the [training guide](training.md#headless-runs-and-offstage-macs). |
 | [Modal for Builders](https://modal.com/builders) | GPU training and inference | The application form says new submissions are not actively reviewed and requires a Modal workspace. |
 | [Vultr Open Source](https://discover.vultr.com/open-source-credits) | Cloud infrastructure | Published program asks for 100+ GitHub stars; eligible services and quotas apply. |
 | [AWS Open Source Credits](https://aws.amazon.com/blogs/opensource/aws-cloud-credits-for-open-source-projects-affirming-our-commitment/) | Project infrastructure and testing | Eligibility and active maintenance requirements apply. |

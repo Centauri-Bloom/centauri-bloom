@@ -95,3 +95,22 @@ def test_universal_train_notebook_setup_and_safety():
         assert not re.search(pattern, joined), f"Hardcoded token pattern {pattern!r} found"
     for forbidden in ("print(hf_token", "print(tel_token", "print(_RUNTIME_SECRETS"):
         assert forbidden not in joined, f"Forbidden secret print {forbidden!r} found"
+
+
+def test_headless_env_overrides(monkeypatch):
+    """BLOOM_<SETTING> env vars override Cell 1 so CI and Offstage runs need no notebook edits."""
+    cell1 = next(s for _, s in code_cells(ROOT / "notebooks" / "train.ipynb"))
+    for name, value in {"BLOOM_HEADLESS": "1", "BLOOM_TRAIN_HOURS": "3.5", "BLOOM_TELEMETRY": "false",
+                        "BLOOM_PUBLISH_AS_HF_PR": "true", "BLOOM_PARENT_REVISION": "refs/pr/4",
+                        "BLOOM_NPROC": "1", "BLOOM_AUTHORIZE_RUN": "1"}.items():
+        monkeypatch.setenv(name, value)
+    ns = {}
+    exec(cell1, ns)
+    cfg = ns["get_session_config"]()
+    assert cfg["TRAIN_HOURS"] == 3.5 and cfg["TELEMETRY"] is False and cfg["PUBLISH_AS_HF_PR"] is True
+    assert cfg["PARENT_REVISION"] == "refs/pr/4" and cfg["AUTHORIZE_RUN"] is True
+    # One process keeps the 0.4 global batch at 64 sequences.
+    assert cfg["NPROC"] * cfg["MICRO_BATCH"] * cfg["GRAD_ACCUM"] == 64
+    monkeypatch.setenv("BLOOM_TARGET_STEP", "not-a-number")
+    with pytest.raises(ValueError):
+        exec(cell1, {})
