@@ -29,12 +29,12 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 **How it works (4 cells):**
 1. **Cell 1 — Setup & Authorization (run first):** Configure your model, session mode, duration, shard dataset (including **exact cursor-resume** vs **`--allow-data-switch`**), tokens (`HF_TOKEN` and optional `BLOOM_TELEMETRY_GITHUB_TOKEN`), live telemetry, and explicit run authorization — before anything is downloaded or executed. Works both **interactively** (widget form with masked token inputs) and in **background Commit mode** (`Save Version -> Save & Run All`, using Kaggle Secrets + Cell 1 defaults without ever hanging).
 2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones the pinned training code to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
-3. **Cell 3 — Train & Verify:** Runs bounded DDP fp16 training, sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
+3. **Cell 3 — Train & Verify:** Runs bounded training (DDP on multi-GPU, single-process on 1 GPU / MPS / CPU), sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
 4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, log, and training summary. Publishing and live telemetry are opt-in; public checkpoint downloads and local training need no tokens. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
 
 **Contributor runs:** Set `AUTHORIZE_RUN` after reviewing the configuration. Checkpoints stay in the run output when publishing is off. Use your own credentials in Kaggle Secrets or environment variables only if you opt into publishing or live telemetry. Never put tokens in cells or commits.
 
-**Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Hardware & Kaggle settings:** Chip-agnostic — auto-detects CUDA/ROCm GPUs, MPS, or CPU and scales gradient accumulation to preserve the global batch size. On Kaggle, use Internet **On**, Persistence **Off**, and any GPU accelerator (e.g. **GPU T4 x2** or **P100**) · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -59,7 +59,7 @@ HARD_STOP_HOURS = 10.6         # hard wall-clock stop before Kaggle's 12h cap (l
 TOTAL_TOKENS = 0               # 0 = preset default (4B for 0.4, 3B for 0.3)
 MICRO_BATCH = 0                # 0 = preset default (2 for 0.4, 4 for 0.3)
 GRAD_ACCUM = 0                 # 0 = preset default (16 for 0.4, 8 for 0.3)
-NPROC = 2 if os.path.isdir("/kaggle/working") else 1
+NPROC = 0                      # 0 = auto-detect (all visible GPUs, or 1 on MPS/CPU); set e.g. 1, 2, 4, 8 to override
 PEAK_LR = 0.0006
 WARMUP_STEPS = 300
 SEED = 1003
@@ -166,6 +166,19 @@ def _parse_optional_int(raw):
     return int(s)
 
 
+def _resolve_nproc(nproc_val):
+    n = int(nproc_val)
+    if n > 0:
+        return n
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return max(1, int(torch.cuda.device_count()))
+    except Exception:
+        pass
+    return 1
+
+
 def get_session_config():
     """Return the resolved configuration from interactive widgets (if rendered) or Cell 1 defaults."""
     w = _SESSION_WIDGETS
@@ -195,6 +208,15 @@ def get_session_config():
         if w["telemetry_token"].value.strip():
             _RUNTIME_SECRETS["BLOOM_TELEMETRY_GITHUB_TOKEN"] = w["telemetry_token"].value.strip()
 
+    nproc = _resolve_nproc(NPROC)
+    micro_batch = int(MICRO_BATCH) or preset["micro_batch"]
+    target_global_seqs = preset["micro_batch"] * preset["grad_accum"] * 2
+    if int(GRAD_ACCUM):
+        grad_accum = int(GRAD_ACCUM)
+    else:
+        denom = micro_batch * nproc
+        grad_accum = max(1, (target_global_seqs + denom - 1) // denom)
+
     return {{
         "MODEL_PRESET": preset_key,
         "START_MODE": start_mode,
@@ -209,9 +231,9 @@ def get_session_config():
         "TRAIN_HOURS": train_hours,
         "HARD_STOP_HOURS": hard_stop_hours,
         "TOTAL_TOKENS": int(TOTAL_TOKENS) or preset["total_tokens"],
-        "MICRO_BATCH": int(MICRO_BATCH) or preset["micro_batch"],
-        "GRAD_ACCUM": int(GRAD_ACCUM) or (preset["grad_accum"] * (2 if NPROC == 1 else 1)),
-        "NPROC": int(NPROC),
+        "MICRO_BATCH": micro_batch,
+        "GRAD_ACCUM": grad_accum,
+        "NPROC": nproc,
         "PEAK_LR": float(PEAK_LR),
         "WARMUP_STEPS": int(WARMUP_STEPS),
         "SEED": int(SEED),
@@ -250,6 +272,7 @@ def print_authorization_summary(cfg=None):
     print(f"  Model preset      : {{cfg['MODEL_PRESET']}} ({{cfg['CONFIG_PATH']}})", flush=True)
     print(f"  Start mode        : {{cfg['START_MODE']}} -> {{ckpt_desc}}", flush=True)
     print(f"  Duration / target : {{cfg['TRAIN_HOURS']}}h train / {{cfg['HARD_STOP_HOURS']}}h hard stop | target_step={{cfg['TARGET_STEP'] or 'time-budget'}}", flush=True)
+    print(f"  Batch / processes : {{cfg['NPROC']}} proc x micro_batch={{cfg['MICRO_BATCH']}} x grad_accum={{cfg['GRAD_ACCUM']}} (global_seqs={{cfg['NPROC'] * cfg['MICRO_BATCH'] * cfg['GRAD_ACCUM']}})", flush=True)
     print(f"  Shard dataset     : {{cfg['SHARD_DATASET'] or 'auto-detect single dataset under /kaggle/input'}}", flush=True)
     print(f"  Data-switch mode  : {{cfg['DATA_SWITCH_MODE']}} (matching manifest = exact cursor-resume; new manifest = --allow-data-switch resets data cursors)", flush=True)
     print(f"  Live telemetry    : {{'ON' if cfg['TELEMETRY'] else 'OFF'}} -> {{cfg['TELEMETRY_SITE_URL']}} (GitHub token: {{'configured' if tel_ok else 'not set (local only)'}})", flush=True)
@@ -534,9 +557,8 @@ else:
     settings = state["settings"]
     EXPECTED_PARAMETERS = CFG["EXPECTED_PARAMETERS"] or int(state["params"])
     assert int(state["params"]) == EXPECTED_PARAMETERS, f"HF checkpoint params {state.get('params')} != {EXPECTED_PARAMETERS}"
-    assert int(state["world"]) == NPROC or (NPROC == 1 and not IS_KAGGLE), "Incompatible checkpoint world size"
     if int(state["world"]) != NPROC:
-        print("Changing process count. Global batch must match; RNG trajectory may differ.", flush=True)
+        print(f"Resuming {int(state['world'])}-process checkpoint on {NPROC} process(es) (global batch preserved).", flush=True)
     EXPECTED_CONFIG_SHA = settings["config_sha256"]
     EXPECTED_TOKENIZER_SHA = settings["tokenizer_sha256"]
     PARENT_MANIFEST_SHA = settings["manifest_sha256"]
@@ -625,8 +647,11 @@ elif TARGET_STEP:
 else:
     max_steps = None
 
-cmd = [
-    sys.executable, "-m", "torch.distributed.run", "--nproc_per_node", str(NPROC), "--master_port", "29562",
+launch = (
+    [sys.executable, "-m", "torch.distributed.run", "--nproc_per_node", str(NPROC), "--master_port", "29562"]
+    if NPROC > 1 else [sys.executable]
+)
+cmd = launch + [
     "-m", "bloom.pretrain.train",
     "--config", str(config), "--tokenizer", str(tok_work), "--data", str(shards), "--out", str(run),
     "--total-tokens", str(TOTAL_TOKENS),
@@ -653,6 +678,7 @@ if CFG["TELEMETRY"]:
         "--telemetry-model", CFG["TELEMETRY_MODEL"],
         "--telemetry-lineage", CFG["TELEMETRY_LINEAGE"],
         "--telemetry-session", f"bloom-{CFG['MODEL_PRESET']}-s{session_no}",
+        "--telemetry-session-number", str(session_no),
         "--telemetry-dataset-stage", data_stage,
         "--telemetry-hardware", (f"{NPROC}x {torch.cuda.get_device_name(0)}" if DEVICE == "cuda" else DEVICE),
         "--telemetry-git-revision", REPO_SHA,
