@@ -91,8 +91,8 @@ def add_arguments(p):
                    help="file path in branch for live status.json pushes (default: status.json)")
     p.add_argument("--telemetry-github-token-env", default="BLOOM_TELEMETRY_GITHUB_TOKEN",
                    help="env var name holding GitHub PAT with Contents:write on the telemetry repo")
-    p.add_argument("--telemetry-push-interval-s", type=float, default=300.0,
-                   help="minimum seconds between live heartbeat pushes; each push is one commit (default: 300)")
+    p.add_argument("--telemetry-push-interval-s", type=float, default=30.0,
+                   help="minimum seconds between live heartbeat pushes; each push is one commit (default: 30)")
     p.add_argument("--telemetry-commit-name", default=DEFAULT_COMMIT_IDENTITY["name"],
                    help="author/committer name for telemetry commits")
     p.add_argument("--telemetry-commit-email", default=DEFAULT_COMMIT_IDENTITY["email"],
@@ -104,7 +104,7 @@ def add_arguments(p):
 class _GitHubStatusPusher:
     """Non-blocking background pusher updating schema_version=1 status.json via GitHub Contents API."""
 
-    def __init__(self, *, repo, branch, path, token, interval_s=300.0, timeout_s=10.0,
+    def __init__(self, *, repo, branch, path, token, interval_s=30.0, timeout_s=10.0,
                  api_base="https://api.github.com", opener=None, identity=None):
         self.repo, self.branch, self.path = _validate_github_target(repo, branch, path)
         self._token = token
@@ -317,7 +317,7 @@ class Telemetry:
                         branch=getattr(args, "telemetry_github_branch", "training-telemetry"),
                         path=getattr(args, "telemetry_github_path", "status.json"),
                         token=token,
-                        interval_s=getattr(args, "telemetry_push_interval_s", 300.0),
+                        interval_s=getattr(args, "telemetry_push_interval_s", 30.0),
                         identity={
                             "name": getattr(args, "telemetry_commit_name", None) or DEFAULT_COMMIT_IDENTITY["name"],
                             "email": getattr(args, "telemetry_commit_email", None) or DEFAULT_COMMIT_IDENTITY["email"],

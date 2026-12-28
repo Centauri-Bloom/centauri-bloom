@@ -85,7 +85,7 @@ TELEMETRY_SITE_URL = "https://westonrosch.com/projects/centauri-bloom/training/"
 TELEMETRY_MODEL = ""           # blank = preset default ("bloom-text-0.4" or "bloom-text-0.3")
 TELEMETRY_LINEAGE = ""         # blank = preset default
 TELEMETRY_GITHUB_REPO = "InterstellarNerd8760/centauri-bloom"
-TELEMETRY_PUSH_EVERY_MIN = 5   # heartbeat commits to the training-telemetry branch at most this often;
+TELEMETRY_PUSH_EVERY_S = 30    # heartbeat commits to the training-telemetry branch at most this often;
                                # checkpoints, validation and failures still push immediately
 PUBLISH_AS_HF_PR = False        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
 ALLOW_PUBLISH_ON_MOVED_MAIN = False  # refuse to open a PR if HF main moved while training
@@ -228,7 +228,7 @@ def get_session_config():
         "TELEMETRY_MODEL": TELEMETRY_MODEL.strip() or preset["telemetry_model"],
         "TELEMETRY_LINEAGE": TELEMETRY_LINEAGE.strip() or preset["telemetry_lineage"],
         "TELEMETRY_GITHUB_REPO": TELEMETRY_GITHUB_REPO.strip(),
-        "TELEMETRY_PUSH_EVERY_MIN": max(1.0, float(TELEMETRY_PUSH_EVERY_MIN)),
+        "TELEMETRY_PUSH_EVERY_S": max(10, int(TELEMETRY_PUSH_EVERY_S)),
         "PUBLISH_AS_HF_PR": publish_pr,
         "ALLOW_PUBLISH_ON_MOVED_MAIN": allow_moved,
         "AUTHORIZE_RUN": authorize,
@@ -662,7 +662,7 @@ if CFG["TELEMETRY"]:
         train_env["BLOOM_TELEMETRY_GITHUB_TOKEN"] = tel_token
         del tel_token
         cmd += ["--telemetry-github-repo", CFG["TELEMETRY_GITHUB_REPO"],
-                "--telemetry-push-interval-s", str(int(CFG["TELEMETRY_PUSH_EVERY_MIN"] * 60))]
+                "--telemetry-push-interval-s", str(CFG["TELEMETRY_PUSH_EVERY_S"])]
         live_push = True
         print(f"live telemetry: pushing updates to {CFG['TELEMETRY_GITHUB_REPO']} -> {CFG['TELEMETRY_SITE_URL']}", flush=True)
     else:
