@@ -22,7 +22,7 @@ def code(s):
 
 
 # ---- Universal Contributor Session Notebook (bloom-session.ipynb) ----
-SESSION_MD_0 = """# Centauri Bloom — Universal Open-Source Training Session (Kaggle GPU T4 x2)
+SESSION_MD_0 = """# Centauri Bloom — Universal Text Training Session
 
 One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0.4` 200M, `0.3` 100M, or a custom config/HF repo) and **any session** (auto-resuming the latest published Hugging Face checkpoint, resuming a specific session/step, or starting Session 1 from scratch).
 
@@ -51,13 +51,13 @@ REPO_REF = "{REF}"
 REPO_SHA = "{SHA}"
 
 # ---- 2. Training Budget & Hyperparameters (blank/0 = preset or checkpoint defaults) ----
-TARGET_STEP = 30_518           # stop at this global step (e.g. 30,518 = 2.0B exposures on 0.4); 0 = time-budget only
+TARGET_STEP = 0           # stop at this global step (e.g. 30,518 = 2.0B exposures on 0.4); 0 = time-budget only
 TRAIN_HOURS = 10.2             # training budget from loop start (hours)
 HARD_STOP_HOURS = 10.6         # hard wall-clock stop before Kaggle's 12h cap (leaves time for verify + HF PR)
 TOTAL_TOKENS = 0               # 0 = preset default (4B for 0.4, 3B for 0.3)
 MICRO_BATCH = 0                # 0 = preset default (2 for 0.4, 4 for 0.3)
 GRAD_ACCUM = 0                 # 0 = preset default (16 for 0.4, 8 for 0.3)
-NPROC = 2                      # 2 for Kaggle T4 x2
+NPROC = 2 if os.path.isdir("/kaggle/working") else 1
 PEAK_LR = 0.0006
 WARMUP_STEPS = 300
 SEED = 1003
@@ -205,7 +205,7 @@ def get_session_config():
         "HARD_STOP_HOURS": hard_stop_hours,
         "TOTAL_TOKENS": int(TOTAL_TOKENS) or preset["total_tokens"],
         "MICRO_BATCH": int(MICRO_BATCH) or preset["micro_batch"],
-        "GRAD_ACCUM": int(GRAD_ACCUM) or preset["grad_accum"],
+        "GRAD_ACCUM": int(GRAD_ACCUM) or (preset["grad_accum"] * (2 if NPROC == 1 else 1)),
         "NPROC": int(NPROC),
         "PEAK_LR": float(PEAK_LR),
         "WARMUP_STEPS": int(WARMUP_STEPS),
@@ -318,6 +318,9 @@ if not CFG["AUTHORIZE_RUN"]:
         "then rerun from Cell 2."
     )
 
+if CFG["TELEMETRY"] and not get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)):
+    raise RuntimeError("Live telemetry is enabled. Set BLOOM_TELEMETRY_GITHUB_TOKEN or turn TELEMETRY off in Cell 1.")
+
 HF_REPO = CFG["HF_REPO"]
 START_MODE = CFG["START_MODE"]
 REPO_SHA = CFG["REPO_SHA"]
@@ -331,7 +334,12 @@ WARMUP_STEPS = CFG["WARMUP_STEPS"]
 SEED = CFG["SEED"]
 SHARD_DATASET = CFG["SHARD_DATASET"]
 DATA_SWITCH_MODE = CFG["DATA_SWITCH_MODE"]
-INPUT = Path("/kaggle/input")
+IS_KAGGLE = Path("/kaggle/working").is_dir()
+DEVICE = "cuda" if torch.cuda.is_available() else (
+    "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu")
+INPUT = Path("/kaggle/input") if IS_KAGGLE else Path(os.environ.get("BLOOM_SHARDS", "data/shards")).expanduser().resolve()
+WORK_ROOT = Path("/kaggle/working") if IS_KAGGLE else Path(os.environ.get("BLOOM_RUNS", "runs")).expanduser().resolve()
+WORK_ROOT.mkdir(parents=True, exist_ok=True)
 
 
 def sha256_file(path):
@@ -371,15 +379,14 @@ def http_download(url, dst, expected_sha=None):
     return dst
 
 
-assert torch.cuda.is_available() and torch.cuda.device_count() >= NPROC, (
-    f"Expected at least {NPROC} CUDA GPU(s) (set Kaggle Accelerator to GPU T4 x2); found {torch.cuda.device_count()}"
-)
-print("GPU:", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], flush=True)
-
-# ---- Discover and validate the attached Bloom shard dataset ----
-assert INPUT.is_dir(), "Expected /kaggle/input on Kaggle"
+if DEVICE == "cuda":
+    assert torch.cuda.device_count() >= NPROC, "Insufficient CUDA devices"
+elif NPROC != 1:
+    raise RuntimeError("CPU and MPS require NPROC=1")
+print("Device:", DEVICE, "| processes:", NPROC, flush=True)
+assert INPUT.is_dir(), f"Shard input directory not found: {INPUT}. Set BLOOM_SHARDS locally."
 entry_names = sorted(p.name for p in INPUT.iterdir())
-print("attached inputs under /kaggle/input:", entry_names, flush=True)
+print("Shard input:", INPUT, "| entries:", entry_names, flush=True)
 manifest_paths = sorted(INPUT.rglob("manifest.json"))
 candidates, rejected = [], []
 for m in manifest_paths:
@@ -512,7 +519,9 @@ else:
     settings = state["settings"]
     EXPECTED_PARAMETERS = CFG["EXPECTED_PARAMETERS"] or int(state["params"])
     assert int(state["params"]) == EXPECTED_PARAMETERS, f"HF checkpoint params {state.get('params')} != {EXPECTED_PARAMETERS}"
-    assert int(state["world"]) == NPROC, f"expected {NPROC}-GPU checkpoint, got world={state.get('world')}"
+    assert int(state["world"]) == NPROC or (NPROC == 1 and not IS_KAGGLE), "Incompatible checkpoint world size"
+    if int(state["world"]) != NPROC:
+        print("Changing process count. Global batch must match; RNG trajectory may differ.", flush=True)
     EXPECTED_CONFIG_SHA = settings["config_sha256"]
     EXPECTED_TOKENIZER_SHA = settings["tokenizer_sha256"]
     PARENT_MANIFEST_SHA = settings["manifest_sha256"]
@@ -572,10 +581,10 @@ t = time.time()
 assert verify_files(shards, man), "Shard hash verification failed"
 print(f"all shard hashes OK ({time.time() - t:.0f}s)", flush=True)
 
-WORK = Path("/kaggle/working") / (CFG["WORK_NAME"] or f"bloom-{CFG['MODEL_PRESET']}-s{session_no}")
+WORK = WORK_ROOT / (CFG["WORK_NAME"] or f"bloom-{CFG['MODEL_PRESET']}-s{session_no}")
 if WORK.exists():
     raise RuntimeError(f"{WORK} already exists; start a fresh Kaggle session or set a new WORK_NAME in Cell 1.")
-assert shutil.disk_usage(Path("/kaggle/working")).free > 8 * 2**30, "At least 8 GiB free disk is required under /kaggle/working"
+assert shutil.disk_usage(WORK_ROOT).free > 8 * 2**30, "At least 8 GiB free disk is required under /kaggle/working"
 WORK.mkdir(parents=True)
 shutil.copy2(manifest, WORK / "manifest.json")
 tok_work = WORK / "tokenizer.json"
@@ -597,8 +606,7 @@ deadline = T0 + CFG["HARD_STOP_HOURS"] * 3600
 if TARGET_STEP and TARGET_STEP > parent_step:
     max_steps = TARGET_STEP - parent_step
 elif TARGET_STEP:
-    print(f"Parent step {parent_step:,} already >= TARGET_STEP {TARGET_STEP:,}; continuing on the time budget only", flush=True)
-    max_steps = None
+    raise RuntimeError(f"Parent step {parent_step:,} already meets TARGET_STEP {TARGET_STEP:,}. Choose a higher target.")
 else:
     max_steps = None
 
@@ -614,6 +622,7 @@ cmd = [
     "--eval-every-steps", str(CFG["EVAL_EVERY_STEPS"]), "--eval-windows", str(CFG["EVAL_WINDOWS"]),
     "--log-every", str(CFG["LOG_EVERY"]), "--keep-checkpoints", "2",
 ]
+cmd += ["--device", DEVICE]
 if resume_dir is not None:
     cmd += ["--resume", str(resume_dir)]
 if ALLOW_DATA_SWITCH:
@@ -630,7 +639,7 @@ if CFG["TELEMETRY"]:
         "--telemetry-lineage", CFG["TELEMETRY_LINEAGE"],
         "--telemetry-session", f"bloom-{CFG['MODEL_PRESET']}-s{session_no}",
         "--telemetry-dataset-stage", data_stage,
-        "--telemetry-hardware", f"{NPROC}x {torch.cuda.get_device_name(0)}",
+        "--telemetry-hardware", (f"{NPROC}x {torch.cuda.get_device_name(0)}" if DEVICE == "cuda" else DEVICE),
         "--telemetry-git-revision", REPO_SHA,
     ]
     tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",))
@@ -643,7 +652,12 @@ if CFG["TELEMETRY"]:
     else:
         print("live telemetry: no BLOOM_TELEMETRY_GITHUB_TOKEN set; telemetry stays local", flush=True)
 
+import platform
 recipe = dict(
+    hardware={"device": DEVICE, "processes": NPROC, "platform": platform.system(),
+              "machine": platform.machine(), "torch_version": str(torch.__version__),
+              "hip_version": torch.version.hip, "cuda_version": torch.version.cuda,
+              "gpu_name": torch.cuda.get_device_name(0) if DEVICE == "cuda" else None},
     git_revision=REPO_SHA,
     model_preset=CFG["MODEL_PRESET"],
     start_mode=START_MODE,
@@ -758,7 +772,8 @@ def _resolve_hf_token():
 
 
 if "WORK" not in globals() or not (Path(WORK) / "run").is_dir():
-    cands = sorted(Path("/kaggle/working").glob("bloom-*-s*/run/checkpoints/latest.json"))
+    root = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path(os.environ.get("BLOOM_RUNS", "runs"))
+    cands = sorted(root.glob("bloom-*-s*/run/checkpoints/latest.json"))
     if not cands:
         cands = sorted(Path("/kaggle/input").rglob("bloom-*-s*/run/checkpoints/latest.json"))
     if len(cands) != 1:
@@ -827,7 +842,7 @@ else:
                           f"{PARENT_REVISION[:12]}. Inspect the new main; set ALLOW_PUBLISH_ON_MOVED_MAIN = True in Cell 1 "
                           "to open the PR anyway.", flush=True)
                 else:
-                    stage = Path("/kaggle/working") / f".bloom-s{SESSION_NO}-hf-stage"
+                    stage = WORK_ROOT / f".bloom-s{SESSION_NO}-hf-stage"
                     if stage.exists():
                         shutil.rmtree(stage)
                     stage.mkdir(parents=True)

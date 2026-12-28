@@ -28,6 +28,10 @@ Open the universal Kaggle training notebook [`notebooks/train.ipynb`](notebooks/
 
 Coordinate with the maintainer and check the [live training monitor](https://westonrosch.com/projects/centauri-bloom/training/) before starting or resuming an active 0.4 session.
 
+See the [training session guide](docs/session-guide.md) for supported presets, local hardware, checkpoint selection, and submission requirements.
+
+See the [candidate reviewer](docs/candidate-review.md) and [hardware support](docs/hardware.md) for local evaluation and backend status.
+
 ## Quick start (local)
 
 Python 3.11 recommended.
