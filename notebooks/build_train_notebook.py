@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-SHA = sys.argv[1] if len(sys.argv) > 1 else "62680fbf5618471d40734825e3f2182754f119de"
+SHA = sys.argv[1] if len(sys.argv) > 1 else "d5dd8cf06f2aa5bf8b8c06d9b68efa29f81ba824"
 REF = "main"
 HERE = Path(__file__).resolve().parent
 
@@ -30,7 +30,9 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 1. **Cell 1 — Setup & Authorization (run first):** Configure your model, session mode, duration, shard dataset (including **exact cursor-resume** vs **`--allow-data-switch`**), tokens (`HF_TOKEN` and optional `BLOOM_TELEMETRY_GITHUB_TOKEN`), live telemetry, and explicit run authorization — before anything is downloaded or executed. Works both **interactively** (widget form with masked token inputs) and in **background Commit mode** (`Save Version -> Save & Run All`, using Kaggle Secrets + Cell 1 defaults without ever hanging).
 2. **Cell 2 — Prepare & Verify:** Checks authorization and GPU, verifies the attached shard dataset, clones the pinned training code to `/tmp`, and either pulls + SHA-256 verifies the target Hugging Face checkpoint or initializes Session 1 from scratch.
 3. **Cell 3 — Train & Verify:** Runs bounded DDP fp16 training, sends live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) when enabled, and verifies the saved resumable checkpoint.
-4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, and log. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
+4. **Cell 4 — Publish as Hugging Face PR:** Opens a pull request (`create_pr=True`) on Hugging Face with the verified checkpoint, manifest, recipe, log, and training summary. Publishing and live telemetry are opt-in; public checkpoint downloads and local training need no tokens. Never writes directly to `main`. If upload fails, rerun **Cell 4 only** (training is never rerun).
+
+**Contributor runs:** Set `AUTHORIZE_RUN` after reviewing the configuration. Checkpoints stay in the run output when publishing is off. Use your own credentials in Kaggle Secrets or environment variables only if you opt into publishing or live telemetry. Never put tokens in cells or commits.
 
 **Kaggle settings:** Accelerator **GPU T4 x2** · Internet **On** · Persistence **Off** · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``) · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
 """
@@ -76,13 +78,13 @@ DATA_SWITCH_MODE = "auto"      # "auto" (exact cursor-resume if manifest matches
 WORK_NAME = ""                 # blank = bloom-<preset>-s<session>
 
 # ---- 4. Live Telemetry & Hugging Face PR Upload ----
-TELEMETRY = True
+TELEMETRY = False
 TELEMETRY_SITE_URL = "https://westonrosch.com/projects/centauri-bloom/training/"
 TELEMETRY_MODEL = ""           # blank = preset default ("bloom-text-0.4" or "bloom-text-0.3")
 TELEMETRY_LINEAGE = ""         # blank = preset default
 TELEMETRY_GITHUB_REPO = "InterstellarNerd8760/centauri-bloom"
 
-PUBLISH_AS_HF_PR = True        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
+PUBLISH_AS_HF_PR = False        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
 ALLOW_PUBLISH_ON_MOVED_MAIN = False  # refuse to open a PR if HF main moved while training
 
 # ---- 5. Explicit Run Authorization ----
@@ -232,7 +234,7 @@ def get_session_config():
 def print_authorization_summary(cfg=None):
     cfg = cfg or get_session_config()
     hf_ok = bool(get_secret("HF_TOKEN"))
-    tel_ok = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)))
+    tel_ok = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics")))
     ckpt_desc = (
         "from scratch (Session 1 random init)"
         if cfg["START_MODE"] == "from_scratch"
@@ -261,7 +263,7 @@ if not _is_batch_commit:
         _layout = widgets.Layout(width="520px")
         _style = {{"description_width": "185px"}}
         _hf_present = bool(get_secret("HF_TOKEN"))
-        _tel_present = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)))
+        _tel_present = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics")))
         _SESSION_WIDGETS = {{
             "model_preset": widgets.Dropdown(options=[("Bloom Text 0.4 (200M)", "0.4"), ("Bloom Text 0.3 (100M)", "0.3"), ("Custom", "custom")], value=MODEL_PRESET, description="Model preset:", style=_style, layout=_layout),
             "start_mode": widgets.Dropdown(options=[("Auto-resume latest HF checkpoint", "resume_hf_latest"), ("Resume specific HF session/step", "resume_hf_specific"), ("Start Session 1 from scratch", "from_scratch")], value=START_MODE, description="Session mode:", style=_style, layout=_layout),
@@ -318,7 +320,7 @@ if not CFG["AUTHORIZE_RUN"]:
         "then rerun from Cell 2."
     )
 
-if CFG["TELEMETRY"] and not get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",)):
+if CFG["TELEMETRY"] and not get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics")):
     raise RuntimeError("Live telemetry is enabled. Set BLOOM_TELEMETRY_GITHUB_TOKEN or turn TELEMETRY off in Cell 1.")
 
 HF_REPO = CFG["HF_REPO"]
@@ -642,7 +644,7 @@ if CFG["TELEMETRY"]:
         "--telemetry-hardware", (f"{NPROC}x {torch.cuda.get_device_name(0)}" if DEVICE == "cuda" else DEVICE),
         "--telemetry-git-revision", REPO_SHA,
     ]
-    tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-trading-metrics",))
+    tel_token = get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics"))
     if tel_token and CFG["TELEMETRY_GITHUB_REPO"]:
         train_env["BLOOM_TELEMETRY_GITHUB_TOKEN"] = tel_token
         del tel_token
@@ -713,6 +715,61 @@ sess_files = sorted(run.glob("session-*.json"), key=lambda q: q.stat().st_mtime)
 assert sess_files, "No session JSON written"
 sess = json.loads(sess_files[-1].read_text())
 assert sess["started_step"] == parent_step and sess["ended_step"] == step_out, "session JSON step mismatch"
+
+# A portable record for the model card, reviewer and future sessions.
+# Older checkpoints may lack summaries. Never infer missing historical runtimes.
+previous_summary = None
+if PARENT_REVISION and parent_session_no:
+    try:
+        from huggingface_hub import hf_hub_download
+        previous_path = hf_hub_download(
+            repo_id=HF_REPO, revision=PARENT_REVISION,
+            filename=f"training/session-{parent_session_no}/training-summary.json",
+        )
+        previous_summary = json.loads(Path(previous_path).read_text())
+    except Exception as exc:
+        print("Prior summary unavailable; historical runtime coverage is incomplete:", type(exc).__name__, flush=True)
+
+prior_seconds = (previous_summary or {}).get("known_training_seconds", 0)
+prior_count = (previous_summary or {}).get("sessions_with_runtime", 0)
+if not isinstance(prior_seconds, (int, float)) or prior_seconds < 0:
+    prior_seconds, prior_count = 0, 0
+if not isinstance(prior_count, int) or prior_count < 0:
+    prior_seconds, prior_count = 0, 0
+summary = {
+    "schema_version": 1,
+    "model_preset": CFG["MODEL_PRESET"],
+    "session": session_no,
+    "parent_session": parent_session_no,
+    "parent_revision": PARENT_REVISION,
+    "git_revision": REPO_SHA,
+    "start_step": parent_step,
+    "end_step": step_out,
+    "steps_this_session": step_out - parent_step,
+    "scheduled_total_steps": total_steps,
+    "tokens_seen": int(st_out["tokens_seen"]),
+    "tokens_this_session": int(st_out["tokens_seen"]) - (int(state["tokens_seen"]) if state else 0),
+    "training_seconds_this_session": float(sess["seconds"]),
+    "known_training_seconds": prior_seconds + float(sess["seconds"]),
+    "sessions_with_runtime": prior_count + 1,
+    "runtime_history_complete": bool(not parent_session_no or (
+        previous_summary and previous_summary.get("runtime_history_complete")
+        and prior_count == parent_session_no
+    )),
+    "tokens_per_second": sess.get("tokens_per_second_this_session"),
+    "stop_reason": sess.get("stop_reason"),
+    "final_validation": sess.get("final_val"),
+    "best_validation": sess.get("best"),
+    "hardware": recipe["hardware"],
+    "data": {
+        "manifest_sha256": man_sha,
+        "mix": mix,
+        "sources": man.get("sources", {}),
+        "data_switch_mode": DATA_SWITCH_MODE,
+        "allow_data_switch": ALLOW_DATA_SWITCH,
+    },
+}
+(WORK / "training-summary.json").write_text(json.dumps(summary, indent=2))
 
 publish_meta = {
     "model_preset": CFG["MODEL_PRESET"],
@@ -855,8 +912,9 @@ else:
                     for filename in ("model.safetensors", "optimizer.pt", "rng.pt", "state.json"):
                         _stage_file(ckpt_out / filename, ckpt_stage / filename)
                     _stage_file(run / "checkpoints" / "latest.json", train_dir / "checkpoints" / "latest.json")
-                    for filename in ("manifest.json", "recipe.json", "train.log"):
+                    for filename in ("manifest.json", "recipe.json", "train.log", "training-summary.json"):
                         _stage_file(WORK / filename, train_dir / filename)
+                    _stage_file(sess_files[-1], train_dir / "session-events.json")
                     model_card = f"""---
 license: apache-2.0
 library_name: transformers
@@ -869,11 +927,16 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
 - Parameters: {meta['expected_parameters']:,}
 - Training checkpoint: Session {SESSION_NO}, step {step_out:,}
 - Cumulative training token exposures: {st_out['tokens_seen']:,}
+- Steps this session: {summary['steps_this_session']:,} ({parent_step:,} → {step_out:,})
+- Training time this session: {summary['training_seconds_this_session'] / 3600:.2f} hours
+- Recorded training time: {summary['known_training_seconds'] / 3600:.2f} hours across {summary['sessions_with_runtime']} sessions (history complete: {summary['runtime_history_complete']})
+- Dataset mix: {mix}
+- Dataset manifest SHA-256: {man_sha}
 - Architecture/configuration and tokenizer: included in this repository
 
 ## Files
 - `model.safetensors`, `config.json`, `tokenizer.json`: model snapshot
-- `training/session-{SESSION_NO}/`: complete resumable checkpoint (including optimizer and RNG state), training log, manifest, and recipe
+- `training/session-{SESSION_NO}/`: complete resumable checkpoint (including optimizer and RNG state), training log, manifest, recipe, training-summary.json, and session-events.json
 """
                     (stage / "README.md").write_text(model_card)
                     staged = [p for p in stage.rglob("*") if p.is_file()]

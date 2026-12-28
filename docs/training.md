@@ -64,3 +64,7 @@ python -m bloom.smoke
 python -m bloom.dataset build tests/fixtures/text/sources.json runs/text-fixture
 python -m bloom.text_smoke runs/text-fixture
 ```
+
+## Compute options
+
+See [compute options](compute-options.md) for training, CI and research programs and their eligibility limits.
