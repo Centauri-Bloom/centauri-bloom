@@ -34,7 +34,7 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 
 **Contributor runs:** Set `AUTHORIZE_RUN` after reviewing the configuration. Checkpoints stay in the run output when publishing is off. Use your own credentials in Kaggle Secrets or environment variables only if you opt into publishing or live telemetry. Never put tokens in cells or commits.
 
-**Hardware & Kaggle settings:** Chip-agnostic — auto-detects CUDA/ROCm GPUs, MPS, or CPU and scales gradient accumulation to preserve the global batch size. On Kaggle, use Internet **On**, Persistence **Off**, and any GPU accelerator (e.g. **GPU T4 x2** or **P100**) · Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Hardware, Kaggle & Colab settings:** Chip-agnostic — auto-detects CUDA/ROCm GPUs, MPS, or CPU and scales gradient accumulation to preserve the global batch size. On **Kaggle**, use Internet **On**, Persistence **Off**, and any GPU accelerator (e.g. **GPU T4 x2** or **P100**). On **Google Colab**, checkpoints persist to Google Drive (`COLAB_DRIVE_DIR`) when mounted, and setting `HF_BACKUP_EVERY_MIN` periodically backs up checkpoints to a Hugging Face PR during training. Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -78,6 +78,7 @@ DATA_SWITCH_MODE = "auto"      # "auto" (exact cursor-resume if manifest matches
                                # "require-exact" (fail fast if manifest differs from parent checkpoint)
                                # "allow-switch" (explicitly permit --allow-data-switch on a new manifest)
 WORK_NAME = ""                 # blank = bloom-<preset>-s<session>
+COLAB_DRIVE_DIR = "bloom-runs" # on Google Colab, save runs under /content/drive/MyDrive/<COLAB_DRIVE_DIR> ("" = local only)
 
 # ---- 4. Live Telemetry & Hugging Face PR Upload ----
 TELEMETRY = False
@@ -88,6 +89,7 @@ TELEMETRY_GITHUB_REPO = "InterstellarNerd8760/centauri-bloom"
 TELEMETRY_PUSH_EVERY_S = 30    # heartbeat commits to the training-telemetry branch at most this often;
                                # checkpoints, validation and failures still push immediately
 PUBLISH_AS_HF_PR = False        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
+HF_BACKUP_EVERY_MIN = 60        # when PUBLISH_AS_HF_PR & HF_TOKEN are set, back up latest checkpoint to the HF PR every N min (0 = off)
 ALLOW_PUBLISH_ON_MOVED_MAIN = False  # refuse to open a PR if HF main moved while training
 
 # ---- 5. Explicit Run Authorization ----
@@ -245,6 +247,7 @@ def get_session_config():
         "SHARD_DATASET": shard_dataset,
         "DATA_SWITCH_MODE": data_switch_mode,
         "WORK_NAME": WORK_NAME.strip(),
+        "COLAB_DRIVE_DIR": COLAB_DRIVE_DIR.strip(),
         "TELEMETRY": telemetry,
         "TELEMETRY_SITE_URL": TELEMETRY_SITE_URL,
         "TELEMETRY_MODEL": TELEMETRY_MODEL.strip() or preset["telemetry_model"],
@@ -252,6 +255,7 @@ def get_session_config():
         "TELEMETRY_GITHUB_REPO": TELEMETRY_GITHUB_REPO.strip(),
         "TELEMETRY_PUSH_EVERY_S": max(10, int(TELEMETRY_PUSH_EVERY_S)),
         "PUBLISH_AS_HF_PR": publish_pr,
+        "HF_BACKUP_EVERY_MIN": max(0, int(HF_BACKUP_EVERY_MIN)),
         "ALLOW_PUBLISH_ON_MOVED_MAIN": allow_moved,
         "AUTHORIZE_RUN": authorize,
     }}
@@ -276,7 +280,8 @@ def print_authorization_summary(cfg=None):
     print(f"  Shard dataset     : {{cfg['SHARD_DATASET'] or 'auto-detect single dataset under /kaggle/input'}}", flush=True)
     print(f"  Data-switch mode  : {{cfg['DATA_SWITCH_MODE']}} (matching manifest = exact cursor-resume; new manifest = --allow-data-switch resets data cursors)", flush=True)
     print(f"  Live telemetry    : {{'ON' if cfg['TELEMETRY'] else 'OFF'}} -> {{cfg['TELEMETRY_SITE_URL']}} (GitHub token: {{'configured' if tel_ok else 'not set (local only)'}})", flush=True)
-    print(f"  HF PR upload      : {{'ON' if cfg['PUBLISH_AS_HF_PR'] else 'OFF'}} -> {{cfg['HF_REPO']}} (HF_TOKEN: {{'configured' if hf_ok else 'not set'}})", flush=True)
+    _bk = f", backup every {{cfg['HF_BACKUP_EVERY_MIN']}}m" if cfg['PUBLISH_AS_HF_PR'] and cfg['HF_BACKUP_EVERY_MIN'] > 0 else ""
+    print(f"  HF PR upload      : {{'ON' if cfg['PUBLISH_AS_HF_PR'] else 'OFF'}} -> {{cfg['HF_REPO']}} (HF_TOKEN: {{'configured' if hf_ok else 'not set'}}{{_bk}})", flush=True)
     print(f"  Authorization     : {{'AUTHORIZED' if cfg['AUTHORIZE_RUN'] else 'NOT AUTHORIZED — tick Authorize in the form or set AUTHORIZE_RUN = True'}}", flush=True)
     print("===========================================================", flush=True)
 
@@ -364,11 +369,27 @@ SEED = CFG["SEED"]
 SHARD_DATASET = CFG["SHARD_DATASET"]
 DATA_SWITCH_MODE = CFG["DATA_SWITCH_MODE"]
 IS_KAGGLE = Path("/kaggle/working").is_dir()
+IS_COLAB = Path("/content").is_dir() and not IS_KAGGLE
 DEVICE = "cuda" if torch.cuda.is_available() else (
     "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu")
 INPUT = Path("/kaggle/input") if IS_KAGGLE else Path(os.environ.get("BLOOM_SHARDS", "data/shards")).expanduser().resolve()
-WORK_ROOT = Path("/kaggle/working") if IS_KAGGLE else Path(os.environ.get("BLOOM_RUNS", "runs")).expanduser().resolve()
+if IS_KAGGLE:
+    WORK_ROOT = Path("/kaggle/working")
+elif os.environ.get("BLOOM_RUNS"):
+    WORK_ROOT = Path(os.environ["BLOOM_RUNS"]).expanduser().resolve()
+elif IS_COLAB and CFG["COLAB_DRIVE_DIR"]:
+    _drive_root = Path("/content/drive/MyDrive")
+    if not _drive_root.is_dir():
+        try:
+            from google.colab import drive
+            drive.mount("/content/drive")
+        except Exception as exc:
+            print("Google Drive mount unavailable; saving runs locally:", type(exc).__name__, flush=True)
+    WORK_ROOT = (_drive_root / CFG["COLAB_DRIVE_DIR"]) if _drive_root.is_dir() else Path("runs").resolve()
+else:
+    WORK_ROOT = Path("runs").resolve()
 WORK_ROOT.mkdir(parents=True, exist_ok=True)
+print("Run output root:", WORK_ROOT, flush=True)
 
 
 def sha256_file(path):
@@ -620,7 +641,9 @@ print(f"all shard hashes OK ({time.time() - t:.0f}s)", flush=True)
 
 WORK = WORK_ROOT / (CFG["WORK_NAME"] or f"bloom-{CFG['MODEL_PRESET']}-s{session_no}")
 if WORK.exists():
-    raise RuntimeError(f"{WORK} already exists; start a fresh Kaggle session or set a new WORK_NAME in Cell 1.")
+    if CFG["WORK_NAME"]:
+        raise RuntimeError(f"{WORK} already exists; start a fresh session or set a new WORK_NAME in Cell 1.")
+    WORK = WORK_ROOT / f"bloom-{CFG['MODEL_PRESET']}-s{session_no}-{time.strftime('%Y%m%d-%H%M%S')}"
 assert shutil.disk_usage(WORK_ROOT).free > 8 * 2**30, "At least 8 GiB free disk is required under /kaggle/working"
 WORK.mkdir(parents=True)
 shutil.copy2(manifest, WORK / "manifest.json")
@@ -723,6 +746,81 @@ recipe = dict(
     live_telemetry=bool(live_push),
 )
 (WORK / "recipe.json").write_text(json.dumps(recipe, indent=2))
+
+import threading
+backup_stop = threading.Event()
+backup_thread = None
+_hf_backup_token = get_secret("HF_TOKEN") if (CFG["PUBLISH_AS_HF_PR"] and CFG["HF_BACKUP_EVERY_MIN"] > 0) else ""
+if _hf_backup_token:
+    def _hf_backup_worker(token, interval_s):
+        from huggingface_hub import HfApi
+        os.environ["HF_HUB_DISABLE_XET"] = "1"
+        api = HfApi(token=token)
+        del token
+        last_step = parent_step
+        last_upload_t = time.monotonic()
+        backup_meta_path = WORK / "backup-pr.json"
+        pr_rev = None
+        pr_url = None
+        while not backup_stop.wait(30):
+            if time.monotonic() - last_upload_t < interval_s:
+                continue
+            ckpt_dir = find_latest(run / "checkpoints")
+            if ckpt_dir is None:
+                continue
+            try:
+                st = json.loads((ckpt_dir / "state.json").read_text())
+                step_now = int(st["step"])
+                if step_now <= last_step:
+                    continue
+                for fn, sk in (("model.safetensors", "weights_sha256"), ("optimizer.pt", "optimizer_sha256"), ("rng.pt", "rng_sha256")):
+                    if sha256_file(ckpt_dir / fn) != st[sk]:
+                        raise RuntimeError(f"hash mismatch on {fn}")
+                stage_dir = Path(tempfile.mkdtemp(prefix=f"bloom-bk-s{session_no}-"))
+                try:
+                    for fn in ("config.json", "tokenizer.json"):
+                        shutil.copy2(WORK / fn, stage_dir / fn)
+                    shutil.copy2(ckpt_dir / "model.safetensors", stage_dir / "model.safetensors")
+                    tdir = stage_dir / "training" / f"session-{session_no}"
+                    cstage = tdir / "checkpoints" / ckpt_dir.name
+                    cstage.mkdir(parents=True, exist_ok=True)
+                    for fn in ("model.safetensors", "optimizer.pt", "rng.pt", "state.json"):
+                        shutil.copy2(ckpt_dir / fn, cstage / fn)
+                    shutil.copy2(run / "checkpoints" / "latest.json", tdir / "checkpoints" / "latest.json")
+                    for fn in ("manifest.json", "recipe.json"):
+                        if (WORK / fn).is_file():
+                            shutil.copy2(WORK / fn, tdir / fn)
+                    upload_kw = dict(
+                        repo_id=HF_REPO, repo_type="model", folder_path=str(stage_dir), path_in_repo="",
+                        commit_message=f"WIP backup: Bloom Session {session_no} step {step_now:,}",
+                    )
+                    if pr_rev:
+                        commit = api.upload_folder(**upload_kw, revision=pr_rev, create_pr=False)
+                    else:
+                        commit = api.upload_folder(**upload_kw, create_pr=True)
+                        pr_url = getattr(commit, "pr_url", None)
+                        pr_rev = getattr(commit, "pr_rev", None)
+                        if not pr_rev and pr_url and "/discussions/" in str(pr_url):
+                            pr_num = str(pr_url).rstrip("/").split("/")[-1]
+                            if pr_num.isdigit():
+                                pr_rev = f"refs/pr/{pr_num}"
+                        if pr_rev:
+                            backup_meta_path.write_text(json.dumps({"pr_url": pr_url, "pr_rev": pr_rev, "step": step_now}, indent=2))
+                    last_step = step_now
+                    last_upload_t = time.monotonic()
+                    print(f"[hf-backup] backed up step {step_now:,} -> {pr_url or pr_rev}", flush=True)
+                finally:
+                    shutil.rmtree(stage_dir, ignore_errors=True)
+            except Exception as exc:
+                last_upload_t = time.monotonic()
+                print(f"[hf-backup] warning: {type(exc).__name__}: {exc}", flush=True)
+
+    backup_thread = threading.Thread(
+        target=_hf_backup_worker, args=(_hf_backup_token, CFG["HF_BACKUP_EVERY_MIN"] * 60), daemon=True
+    )
+    del _hf_backup_token
+    backup_thread.start()
+    print(f"HF periodic backup: every {CFG['HF_BACKUP_EVERY_MIN']} min -> {HF_REPO}", flush=True)
 print(f"Starting Session {session_no} from step {parent_step:,}:", " ".join(cmd), flush=True)
 p = subprocess.Popen(cmd, cwd=str(code), env=train_env,
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -733,6 +831,9 @@ with (WORK / "train.log").open("w") as f:
         f.write(line)
         f.flush()
 rc = p.wait()
+if backup_thread is not None:
+    backup_stop.set()
+    backup_thread.join(timeout=600)
 assert rc == 0, f"Training failed (exit {rc}); inspect {WORK / 'train.log'}"
 
 # ---- Verify saved checkpoint ----
@@ -981,7 +1082,10 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                     (stage / "README.md").write_text(model_card)
                     staged = [p for p in stage.rglob("*") if p.is_file()]
                     print("Prepared HF PR payload:", len(staged), "files,", f"{sum(p.stat().st_size for p in staged) / 2**30:.2f} GB", flush=True)
-                    commit = api.upload_folder(
+                    backup_pr_path = WORK / "backup-pr.json"
+                    backup_pr = json.loads(backup_pr_path.read_text()) if backup_pr_path.is_file() else {}
+                    target_pr_rev = backup_pr.get("pr_rev")
+                    upload_args = dict(
                         repo_id=HF_REPO,
                         repo_type="model",
                         folder_path=str(stage),
@@ -992,9 +1096,12 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                             + (f", continued from {PARENT_REVISION[:12]} step {PARENT_STEP:,}." if PARENT_REVISION else " (from scratch).")
                             + " Includes model snapshot and resumable optimizer/RNG state."
                         ),
-                        create_pr=True,
                     )
-                    pr_url = getattr(commit, "pr_url", None)
+                    if target_pr_rev:
+                        commit = api.upload_folder(**upload_args, revision=target_pr_rev, create_pr=False)
+                    else:
+                        commit = api.upload_folder(**upload_args, create_pr=True)
+                    pr_url = getattr(commit, "pr_url", None) or backup_pr.get("pr_url")
                     receipt = {
                         "session": SESSION_NO,
                         "step": step_out,
@@ -1005,7 +1112,7 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                         "commit_url": getattr(commit, "commit_url", None) or getattr(commit, "url", None),
                         "pr_url": pr_url,
                         "oid": getattr(commit, "oid", None),
-                        "pr_rev": getattr(commit, "pr_rev", None),
+                        "pr_rev": getattr(commit, "pr_rev", None) or target_pr_rev,
                     }
                     receipt_path.write_text(json.dumps(receipt, indent=2))
                     print("Pull request URL:", pr_url or receipt["commit_url"] or commit, flush=True)

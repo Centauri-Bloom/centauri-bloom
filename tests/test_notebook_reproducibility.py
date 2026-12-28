@@ -62,7 +62,8 @@ def test_universal_train_notebook_setup_and_safety():
     assert 'REPO_REF = "main"' in cell1
     for token in (
         "MODEL_PRESET", "START_MODE", "DATA_SWITCH_MODE", "SHARD_DATASET",
-        "TRAIN_HOURS", "HARD_STOP_HOURS", "TARGET_STEP", "AUTHORIZE_RUN",
+        "COLAB_DRIVE_DIR", "HF_BACKUP_EVERY_MIN", "TRAIN_HOURS", "HARD_STOP_HOURS",
+        "TARGET_STEP", "AUTHORIZE_RUN",
         "HF_TOKEN", "BLOOM_TELEMETRY_GITHUB_TOKEN", "UserSecretsClient",
         "ipywidgets", "widgets.Password", "KAGGLE_KERNEL_RUN_TYPE",
         "westonrosch.com/projects/centauri-bloom/training/",
