@@ -790,7 +790,6 @@ _hf_backup_token = get_secret("HF_TOKEN") if (CFG["PUBLISH_AS_HF_PR"] and CFG["H
 if _hf_backup_token:
     def _hf_backup_worker(token, interval_s):
         from huggingface_hub import HfApi
-        os.environ["HF_HUB_DISABLE_XET"] = "1"
         api = HfApi(token=token)
         del token
         last_step = parent_step
@@ -1059,12 +1058,6 @@ else:
                   "the completed checkpoint stays in", WORK, flush=True)
         else:
             from huggingface_hub import HfApi
-            os.environ["HF_HUB_DISABLE_XET"] = "1"
-            try:
-                import huggingface_hub.constants as hf_constants
-                hf_constants.HF_HUB_DISABLE_XET = True
-            except Exception:
-                pass
             stage = None
             try:
                 api = HfApi(token=hf_token)
