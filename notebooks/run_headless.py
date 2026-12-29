@@ -9,6 +9,7 @@ and no Hugging Face PR receipt was written.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +35,10 @@ def main():
         "pr_url": (receipt or {}).get("pr_url"),
         "pr_rev": (receipt or {}).get("pr_rev"),
     }
+    if not result["pr_rev"] and result["pr_url"]:
+        match = re.search(r"/discussions/([0-9]+)(?=$|[/?#])", str(result["pr_url"]))
+        if match:
+            result["pr_rev"] = f"refs/pr/{match.group(1)}"
     print("RESULT", json.dumps(result), flush=True)
     if os.environ.get("BLOOM_RESULT_FILE"):
         Path(os.environ["BLOOM_RESULT_FILE"]).write_text(json.dumps(result, indent=2))

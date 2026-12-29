@@ -695,6 +695,21 @@ print(f"Verified architecture: {param_count(cfg):,} parameters | config {EXPECTE
 print(f"PREPARED Session {session_no} (parent step {parent_step:,} -> target {TARGET_STEP or 'time-budget'}) in {WORK}", flush=True)
 '''
 
+_HF_PR_REF_HELPER = r"""def _hf_pr_ref(commit, pr_url=None):
+    import re as _re
+    revision = getattr(commit, "pr_revision", None)
+    if revision:
+        return revision
+    num = getattr(commit, "pr_num", None)
+    if num:
+        return f"refs/pr/{num}"
+    url = pr_url or getattr(commit, "pr_url", None)
+    match = _re.search(r"/discussions/([0-9]+)(?=$|[/?#])", str(url or ""))
+    return f"refs/pr/{match.group(1)}" if match else None
+
+
+"""
+
 SESSION_CELL_3 = '''# Cell 3 — Run Bounded DDP Training with Live Telemetry and Verify Saved Checkpoint.
 run = WORK / "run"
 deadline = T0 + CFG["HARD_STOP_HOURS"] * 3600
@@ -834,11 +849,7 @@ if _hf_backup_token:
                     else:
                         commit = api.upload_folder(**upload_kw, create_pr=True)
                         pr_url = getattr(commit, "pr_url", None)
-                        pr_rev = getattr(commit, "pr_rev", None)
-                        if not pr_rev and pr_url and "/discussions/" in str(pr_url):
-                            pr_num = str(pr_url).rstrip("/").split("/")[-1]
-                            if pr_num.isdigit():
-                                pr_rev = f"refs/pr/{pr_num}"
+                        pr_rev = _hf_pr_ref(commit, pr_url)
                         if pr_rev:
                             backup_meta_path.write_text(json.dumps({"pr_url": pr_url, "pr_rev": pr_rev, "step": step_now}, indent=2))
                     last_step = step_now
@@ -1143,7 +1154,7 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                         "commit_url": getattr(commit, "commit_url", None) or getattr(commit, "url", None),
                         "pr_url": pr_url,
                         "oid": getattr(commit, "oid", None),
-                        "pr_rev": getattr(commit, "pr_rev", None) or target_pr_rev,
+                        "pr_rev": _hf_pr_ref(commit, pr_url) or target_pr_rev,
                     }
                     receipt_path.write_text(json.dumps(receipt, indent=2))
                     print("Pull request URL:", pr_url or receipt["commit_url"] or commit, flush=True)
@@ -1156,6 +1167,10 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                 if stage is not None:
                     shutil.rmtree(stage, ignore_errors=True)
 '''
+
+# Cell 4 can be run on its own to retry publishing, so include the same helper in both cells.
+SESSION_CELL_3 = SESSION_CELL_3.replace("import threading", _HF_PR_REF_HELPER + "import threading", 1)
+SESSION_CELL_4 = SESSION_CELL_4.replace("def _sha256(path):", _HF_PR_REF_HELPER + "def _sha256(path):", 1)
 
 session_nb = {
     "metadata": {
