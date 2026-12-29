@@ -227,7 +227,9 @@ def get_session_config():
     telemetry = bool(w["telemetry"].value) if w else bool(TELEMETRY)
     publish_pr = bool(w["publish_pr"].value) if w else bool(PUBLISH_AS_HF_PR)
     allow_moved = bool(w["allow_moved"].value) if w else bool(ALLOW_PUBLISH_ON_MOVED_MAIN)
-    authorize = bool(w["authorize"].value) if w else bool(AUTHORIZE_RUN)
+    authorize = (bool(w["authorize"].value) if w else bool(AUTHORIZE_RUN)) or bool(AUTHORIZE_RUN) \
+        or os.environ.get("BLOOM_AUTHORIZE_RUN", "").strip().lower() in ("1", "true", "yes") \
+        or get_secret("BLOOM_AUTHORIZE_RUN").strip().lower() in ("1", "true", "yes")
 
     if w:
         if w["hf_token"].value.strip():
@@ -788,7 +790,6 @@ _hf_backup_token = get_secret("HF_TOKEN") if (CFG["PUBLISH_AS_HF_PR"] and CFG["H
 if _hf_backup_token:
     def _hf_backup_worker(token, interval_s):
         from huggingface_hub import HfApi
-        os.environ["HF_HUB_DISABLE_XET"] = "1"
         api = HfApi(token=token)
         del token
         last_step = parent_step
@@ -1057,12 +1058,6 @@ else:
                   "the completed checkpoint stays in", WORK, flush=True)
         else:
             from huggingface_hub import HfApi
-            os.environ["HF_HUB_DISABLE_XET"] = "1"
-            try:
-                import huggingface_hub.constants as hf_constants
-                hf_constants.HF_HUB_DISABLE_XET = True
-            except Exception:
-                pass
             stage = None
             try:
                 api = HfApi(token=hf_token)
