@@ -36,8 +36,9 @@ def real_commit(pr_url=URL):
 
 def helper_ns(cell):
     tree = ast.parse(cells()[cell - 1])
-    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_hf_pr_ref"]
-    assert len(nodes) == 1
+    names = {"_hf_pr_ref", "_is_transient_network_error", "_retry_delay", "_network_retry", "_hf_upload_with_retry"}
+    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+    assert [n.name for n in nodes].count("_hf_pr_ref") == 1
     ns = {}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), "train.ipynb", "exec"), ns)
     return ns
@@ -82,6 +83,7 @@ def test_cell4_records_pr_revision(tmp_path, backup):
     )
     receipt_path = tmp_path / "upload-result.json"
     ns.update(
+        recovered={},
         commit=real_commit(None if backup else URL),
         backup_pr={"pr_url": URL, "pr_rev": "refs/pr/7"} if backup else {},
         target_pr_rev="refs/pr/7" if backup else None,
@@ -128,6 +130,9 @@ def test_backup_worker_reuses_initial_pr(tmp_path, monkeypatch):
     class Api:
         def __init__(self, token):
             pass
+
+        def get_repo_discussions(self, *args, **kw):
+            return []
 
         def upload_folder(self, **kw):
             calls.append(kw)

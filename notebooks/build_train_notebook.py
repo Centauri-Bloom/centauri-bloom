@@ -432,32 +432,70 @@ def sha256_file(path):
 
 
 def http_download(url, dst, expected_sha=None):
+    import http.client
     dst = Path(dst)
     if dst.is_file() and (expected_sha is None or sha256_file(dst) == expected_sha):
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "bloom-session-kaggle/1.0"})
-    with urllib.request.urlopen(req, timeout=120) as resp, open(tmp, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0)
-        got = 0
-        next_report = time.time() + 30
-        while True:
-            chunk = resp.read(8 * 1024 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
-            got += len(chunk)
-            if time.time() >= next_report:
-                pct = f" ({100 * got / total:.0f}%)" if total else ""
-                print(f"  {dst.name}: {got / 2**20:.0f} MiB{pct}", flush=True)
-                next_report = time.time() + 30
-    actual = sha256_file(tmp)
-    if expected_sha is not None and actual != expected_sha:
-        raise RuntimeError(f"SHA-256 mismatch for {dst.name}: expected {expected_sha}, got {actual}")
-    os.replace(tmp, dst)
+
+    def transfer():
+        req = urllib.request.Request(url, headers={"User-Agent": "bloom-session-kaggle/1.0"})
+        with urllib.request.urlopen(req, timeout=120) as resp, open(tmp, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            got = 0
+            next_report = time.time() + 30
+            while True:
+                chunk = resp.read(8 * 1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+                got += len(chunk)
+                if time.time() >= next_report:
+                    pct = f" ({100 * got / total:.0f}%)" if total else ""
+                    print(f"  {dst.name}: {got / 2**20:.0f} MiB{pct}", flush=True)
+                    next_report = time.time() + 30
+            if total and got != total:
+                raise http.client.IncompleteRead(b"", max(0, total - got))
+
+    try:
+        _network_retry(f"download {dst.name}", transfer)
+        actual = sha256_file(tmp)
+        if expected_sha is not None and actual != expected_sha:
+            raise RuntimeError(f"SHA-256 mismatch for {dst.name}: expected {expected_sha}, got {actual}")
+        os.replace(tmp, dst)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     print(f"Downloaded {dst.name} ({dst.stat().st_size:,} bytes, sha256 {actual[:12]}...)", flush=True)
     return dst
+
+
+def _fetch_training_code(repo, code_repo, repo_sha):
+    cmd = ["git", "-C", str(repo), "fetch", "--depth=1", "--quiet", code_repo, repo_sha]
+
+    def fetch():
+        try:
+            result = subprocess.run(cmd, timeout=180, stderr=subprocess.PIPE, text=True)
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError("Timed out while fetching the training code from GitHub") from exc
+        if result.stderr:
+            sys.stderr.write(result.stderr)
+        if result.returncode:
+            error = subprocess.CalledProcessError(result.returncode, cmd, stderr=result.stderr)
+            text = (result.stderr or "").lower()
+            permanent = ("authentication failed", "repository not found", "could not read username",
+                         "couldn't find remote ref", "not our ref", "403", "404", "401")
+            transient = ("connection reset", "connection timed out", "could not resolve host",
+                         "failed to connect", "recv failure", "send failure", "early eof",
+                         "unexpected disconnect", "remote end hung up", "tls connection",
+                         "ssl", "http 429", "error: 429", "http 500", "http 502", "http 503",
+                         "http 504", "returned error: 5", "temporary failure", "network is unreachable")
+            if not any(s in text for s in permanent) and any(s in text for s in transient):
+                raise ConnectionError(f"Git fetch failed: {' '.join((result.stderr or '').split())}") from error
+            raise error
+
+    _network_retry("fetch training code", fetch)
 
 
 if DEVICE == "cuda":
@@ -471,8 +509,9 @@ if re.fullmatch(r"[\\w.-]+/[\\w.-]+(@[\\w./-]+)?", SHARD_DATASET or "") and not 
     # Outside /kaggle/working so multi-GB shards never land in the Kaggle output.
     INPUT = Path(tempfile.gettempdir()) / "bloom-shards" / _hf_shards.replace("/", "--")
     print(f"Downloading shard dataset {_hf_shards}@{_hf_rev or 'main'} from Hugging Face -> {INPUT}", flush=True)
-    snapshot_download(_hf_shards, repo_type="dataset", revision=_hf_rev or None, local_dir=str(INPUT),
-                      token=get_secret("HF_TOKEN") or None)
+    _network_retry("download shard dataset", lambda: snapshot_download(
+        _hf_shards, repo_type="dataset", revision=_hf_rev or None, local_dir=str(INPUT),
+        token=get_secret("HF_TOKEN") or None))
     SHARD_DATASET = ""
 assert INPUT.is_dir(), f"Shard input directory not found: {INPUT}. Set BLOOM_SHARDS locally."
 entry_names = sorted(p.name for p in INPUT.iterdir())
@@ -522,8 +561,7 @@ print(f"shards: {shards} | tokenizer {tok_sha[:12]} | manifest {man_sha[:12]} | 
 # ---- Fetch pinned training code into /tmp (never part of Kaggle output) ----
 repo = Path(tempfile.mkdtemp(prefix="bloom-code-"))
 subprocess.run(["git", "init", "-q", str(repo)], check=True)
-subprocess.run(["git", "-C", str(repo), "fetch", "--depth=1", "--quiet",
-                CFG["CODE_REPO"], REPO_SHA], check=True, timeout=180)
+_fetch_training_code(repo, CFG["CODE_REPO"], REPO_SHA)
 subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach", "FETCH_HEAD"], check=True)
 assert subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip() == REPO_SHA
 code = repo
@@ -574,11 +612,13 @@ if START_MODE == "from_scratch":
 else:
     from huggingface_hub import HfApi
     hf_public = HfApi()
-    BASE_MAIN_REVISION = hf_public.model_info(HF_REPO).sha
-    PARENT_REVISION = (hf_public.model_info(HF_REPO, revision=CFG["PARENT_REVISION"]).sha
+    # These metadata requests are not retried by huggingface_hub.
+    BASE_MAIN_REVISION = _network_retry("read HF main revision", lambda: hf_public.model_info(HF_REPO)).sha
+    PARENT_REVISION = (_network_retry("read HF parent revision",
+                                      lambda: hf_public.model_info(HF_REPO, revision=CFG["PARENT_REVISION"])).sha
                        if CFG["PARENT_REVISION"] else BASE_MAIN_REVISION)
     print(f"Resuming from {HF_REPO}@{CFG['PARENT_REVISION'] or 'main'} ({PARENT_REVISION[:12]})", flush=True)
-    repo_files = hf_public.list_repo_files(HF_REPO, revision=PARENT_REVISION)
+    repo_files = _network_retry("list HF checkpoint files", lambda: hf_public.list_repo_files(HF_REPO, revision=PARENT_REVISION))
     found = []
     for repo_path in repo_files:
         m = re.fullmatch(r"training/session-(\d+)/checkpoints/step-(\d+)/state\.json", repo_path)
@@ -844,10 +884,17 @@ if _hf_backup_token:
                         repo_id=HF_REPO, repo_type="model", folder_path=str(stage_dir), path_in_repo="",
                         commit_message=f"WIP backup: Bloom Session {session_no} step {step_now:,}",
                     )
+                    def _remember_backup_pr(recovered_rev, recovered_url, recovered_step=step_now):
+                        nonlocal pr_rev, pr_url
+                        pr_rev, pr_url = recovered_rev, recovered_url
+                        backup_meta_path.write_text(json.dumps({"pr_url": pr_url, "pr_rev": pr_rev, "step": recovered_step}, indent=2))
+
                     if pr_rev:
-                        commit = api.upload_folder(**upload_kw, revision=pr_rev, create_pr=False)
+                        commit = _hf_upload_with_retry(api, "[hf-backup] upload", upload_kw, revision=pr_rev,
+                                                       stop_event=backup_stop)
                     else:
-                        commit = api.upload_folder(**upload_kw, create_pr=True)
+                        commit = _hf_upload_with_retry(api, "[hf-backup] create PR", upload_kw,
+                                                       stop_event=backup_stop, on_recover=_remember_backup_pr)
                         pr_url = getattr(commit, "pr_url", None)
                         pr_rev = _hf_pr_ref(commit, pr_url)
                         if pr_rev:
@@ -909,10 +956,10 @@ previous_summary = None
 if PARENT_REVISION and parent_session_no:
     try:
         from huggingface_hub import hf_hub_download
-        previous_path = hf_hub_download(
+        previous_path = _network_retry("download previous training summary", lambda: hf_hub_download(
             repo_id=HF_REPO, revision=PARENT_REVISION,
             filename=f"training/session-{parent_session_no}/training-summary.json",
-        )
+        ))
         previous_summary = json.loads(Path(previous_path).read_text())
     except Exception as exc:
         print("Prior summary unavailable; historical runtime coverage is incomplete:", type(exc).__name__, flush=True)
@@ -1073,9 +1120,9 @@ else:
             try:
                 api = HfApi(token=hf_token)
                 del hf_token
-                who = api.whoami()
+                who = _network_retry("verify HF account", api.whoami)
                 print("Authenticated to Hugging Face as:", who.get("name") or who.get("fullname") or "account verified", flush=True)
-                info = api.repo_info(HF_REPO, repo_type="model")
+                info = _network_retry("read HF repository info", lambda: api.repo_info(HF_REPO, repo_type="model"))
                 base_main = meta.get("base_main_revision") or PARENT_REVISION
                 if base_main and info.sha != base_main and not allow_moved:
                     print(f"PUBLISH_SKIPPED_MAIN_MOVED: {HF_REPO} main is now {info.sha[:12]} but was "
@@ -1139,11 +1186,17 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                             + " Includes model snapshot and resumable optimizer/RNG state."
                         ),
                     )
-                    if target_pr_rev:
-                        commit = api.upload_folder(**upload_args, revision=target_pr_rev, create_pr=False)
-                    else:
-                        commit = api.upload_folder(**upload_args, create_pr=True)
-                    pr_url = getattr(commit, "pr_url", None) or backup_pr.get("pr_url")
+                    recovered = {}
+
+                    def _remember_final_pr(recovered_rev, recovered_url):
+                        recovered.update(pr_rev=recovered_rev, pr_url=recovered_url)
+                        # Preserve the PR so rerunning Cell 4 continues into the same one.
+                        backup_pr_path.write_text(json.dumps(recovered, indent=2))
+
+                    commit = _hf_upload_with_retry(api, "publish final checkpoint", upload_args,
+                                                   revision=target_pr_rev, on_recover=_remember_final_pr)
+                    target_pr_rev = target_pr_rev or recovered.get("pr_rev")
+                    pr_url = getattr(commit, "pr_url", None) or recovered.get("pr_url") or backup_pr.get("pr_url")
                     receipt = {
                         "session": SESSION_NO,
                         "step": step_out,
@@ -1167,6 +1220,204 @@ Pretrained base text model checkpoint from the Centauri Bloom project (not an in
                 if stage is not None:
                     shutil.rmtree(stage, ignore_errors=True)
 '''
+
+# Retry helpers are embedded so downloads work before the training code is fetched,
+# and Cell 4 can publish on its own.
+_NETWORK_RETRY_HELPERS = r'''def _is_transient_network_error(exc):
+    import errno, http.client, socket, ssl, urllib.error
+    transient_types = (urllib.error.URLError, ConnectionError, TimeoutError, socket.timeout,
+                       ssl.SSLError, http.client.IncompleteRead, http.client.RemoteDisconnected,
+                       http.client.BadStatusLine)
+    transient_errnos = {errno.ECONNRESET, errno.ECONNABORTED, errno.ECONNREFUSED, errno.ETIMEDOUT,
+                        errno.EPIPE, errno.ENETUNREACH, errno.ENETDOWN, errno.EHOSTUNREACH,
+                        errno.ENETRESET, errno.EAGAIN}
+    queue = [exc]
+    seen = set()
+    transient = False
+    while queue:
+        err = queue.pop(0)
+        if err is None or id(err) in seen:
+            continue
+        seen.add(id(err))
+        name = type(err).__name__
+        if isinstance(err, ssl.SSLCertVerificationError):
+            return False
+        if name == "OfflineModeIsEnabled":
+            return False
+        response = getattr(err, "response", None)
+        status = None
+        if isinstance(err, urllib.error.HTTPError):
+            status = err.code
+        elif response is not None:
+            status = getattr(response, "status_code", None)
+        if isinstance(status, int) and status >= 400:
+            # An explicit HTTP response decides the outcome, even if an earlier error is chained to it.
+            return status == 429 or 500 <= status <= 599
+
+        classes = type(err).__mro__
+        class_names = {(c.__module__.split(".")[0], c.__name__) for c in classes}
+        if isinstance(err, urllib.error.URLError):
+            reason = err.reason
+            if isinstance(reason, ssl.SSLCertVerificationError):
+                return False
+            if isinstance(reason, str) and reason.startswith("unknown url type"):
+                return False
+            transient = True
+        elif isinstance(err, transient_types):
+            transient = True
+        elif isinstance(err, OSError) and err.errno in transient_errnos:
+            transient = True
+        elif isinstance(err, socket.gaierror):
+            transient = True
+        elif class_names & {
+            ("httpx", "TransportError"), ("httpx2", "TransportError"),
+            ("requests", "ConnectionError"), ("requests", "Timeout"),
+            ("requests", "ChunkedEncodingError"),
+            ("urllib3", "ProtocolError"), ("urllib3", "ReadTimeoutError"),
+            ("urllib3", "ConnectTimeoutError"), ("urllib3", "NewConnectionError"),
+            ("urllib3", "SSLError"), ("urllib3", "MaxRetryError"),
+        }:
+            transient = True
+        elif isinstance(err, (OSError, RuntimeError)) and not isinstance(
+                err, (PermissionError, FileNotFoundError, FileExistsError, IsADirectoryError, NotADirectoryError)):
+            # The native Xet client can surface network failures as generic OSError/RuntimeError.
+            text = str(err).lower()
+            if name == "XetDownloadError" or any(s in text for s in (
+                "connection reset", "connection aborted", "connection refused", "connection closed",
+                "broken pipe", "timed out", "timeout", "error sending request", "temporary failure in name resolution",
+                "unexpected eof", "network is unreachable", "too many requests",
+            )):
+                if any(s in text for s in ("401", "403", "404", "unauthorized", "forbidden", "not found")):
+                    return False
+                transient = True
+
+        if err.__cause__ is not None:
+            queue.append(err.__cause__)
+        elif not err.__suppress_context__ and err.__context__ is not None and name in (
+                "LocalEntryNotFoundError", "IncompleteSnapshotError", "FileMetadataError", "XetDownloadError"):
+            queue.append(err.__context__)
+    return transient
+
+
+def _retry_delay(exc, attempt):
+    import random, urllib.error
+    base = min(60.0, 3.0 * (2 ** (attempt - 1)))
+    delay = random.uniform(base * 0.75, base * 1.25)
+    headers = None
+    if isinstance(exc, urllib.error.HTTPError):
+        headers = exc.headers
+    else:
+        response = getattr(exc, "response", None)
+        headers = getattr(response, "headers", None) if response is not None else None
+    if headers is not None:
+        try:
+            retry_after = float(headers.get("Retry-After"))
+            if retry_after >= 0:
+                delay = max(delay, min(retry_after, 120.0))
+        except (TypeError, ValueError):
+            pass
+    return delay
+
+
+def _network_retry(label, fn, *, attempts=8, stop_event=None):
+    import re as _retry_re, time as _retry_time, urllib.error
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if attempt >= attempts or not _is_transient_network_error(exc):
+                raise
+            if stop_event is not None and stop_event.is_set():
+                raise
+            delay = _retry_delay(exc, attempt)
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+            # Signed download URLs can appear in Hub errors; keep only the URL without its query.
+            detail = _retry_re.sub(r"(https?://[^\s?#'\"]+)[?#][^\s'\"]*", r"\1", str(exc))
+            detail = " ".join(detail.split())[:300]
+            detail = _retry_re.sub(r"\b(?:hf_|ghp_|gho_|github_pat_)[A-Za-z0-9_]+", "[redacted]", detail)
+            print(f"[retry] {label}: attempt {attempt}/{attempts} failed ({type(exc).__name__}: {detail}); "
+                  f"retrying in {delay:.1f}s", flush=True)
+            if stop_event is not None:
+                if stop_event.wait(delay):
+                    raise
+            else:
+                _retry_time.sleep(delay)
+
+
+def _hf_upload_with_retry(api, label, upload_kwargs, *, revision=None, stop_event=None, on_recover=None):
+    """Retry backup/final uploads, resuming into a PR if the previous attempt already created one."""
+    if revision:
+        return _network_retry(
+            label,
+            lambda: api.upload_folder(**upload_kwargs, revision=revision, create_pr=False),
+            stop_event=stop_event,
+        )
+
+    repo_id = upload_kwargs["repo_id"]
+    repo_type = upload_kwargs.get("repo_type", "model")
+    state = {"failed": False, "baseline": None, "recovered": None}
+
+    def list_prs():
+        return [
+            d for d in api.get_repo_discussions(repo_id, repo_type=repo_type, discussion_type="pull_request",
+                                                discussion_status="all")
+            if getattr(d, "is_pull_request", True)
+        ]
+
+    def attempt():
+        if state["failed"]:
+            if state["recovered"] is None:
+                discussions = list_prs()
+                candidates = [
+                    d for d in discussions
+                    if d.num not in state["baseline"] and d.title == upload_kwargs["commit_message"]
+                    and d.status in ("open", "draft")
+                ]
+                if len(candidates) > 1:
+                    raise RuntimeError(
+                        f"Multiple new Hugging Face pull requests match {upload_kwargs['commit_message']!r}; "
+                        "inspect them before retrying the upload."
+                    )
+                if candidates:
+                    state["recovered"] = candidates[0]
+                    d = candidates[0]
+                    print(f"[retry] {label}: resuming existing pull request {d.url}", flush=True)
+                    if on_recover is not None:
+                        on_recover(f"refs/pr/{d.num}", d.url)
+            d = state["recovered"]
+        else:
+            d = None
+        try:
+            if d is not None:
+                commit = api.upload_folder(**upload_kwargs, revision=f"refs/pr/{d.num}", create_pr=False)
+                from types import SimpleNamespace
+                return SimpleNamespace(
+                    commit_url=getattr(commit, "commit_url", None),
+                    oid=getattr(commit, "oid", None),
+                    pr_url=d.url,
+                    pr_revision=f"refs/pr/{d.num}",
+                    pr_num=d.num,
+                )
+            return api.upload_folder(**upload_kwargs, create_pr=True)
+        except Exception as exc:
+            if _is_transient_network_error(exc):
+                state["failed"] = True
+            raise
+
+    state["baseline"] = {d.num for d in _network_retry(label + " (list pull requests)", list_prs, stop_event=stop_event)}
+    return _network_retry(label, attempt, stop_event=stop_event)
+
+
+'''
+
+SESSION_CELL_2 = SESSION_CELL_2.replace("def http_download(url, dst, expected_sha=None):",
+                                        _NETWORK_RETRY_HELPERS + "def http_download(url, dst, expected_sha=None):", 1)
+SESSION_CELL_3 = SESSION_CELL_3.replace("import threading", _NETWORK_RETRY_HELPERS + "import threading", 1)
+SESSION_CELL_4 = SESSION_CELL_4.replace("def _sha256(path):", _NETWORK_RETRY_HELPERS + "def _sha256(path):", 1)
 
 # Cell 4 can be run on its own to retry publishing, so include the same helper in both cells.
 SESSION_CELL_3 = SESSION_CELL_3.replace("import threading", _HF_PR_REF_HELPER + "import threading", 1)
