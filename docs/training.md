@@ -36,7 +36,7 @@ BLOOM_AUTHORIZE_RUN=1 BLOOM_PARENT_REVISION=refs/pr/4 BLOOM_SHARD_DATASET=Inters
 
 `BLOOM_PARENT_REVISION` resumes from an unmerged Hugging Face PR (`refs/pr/N`) instead of `main`.
 
-[`.github/workflows/train-offstage.yml`](../.github/workflows/train-offstage.yml) runs this on Offstage Mac Studios (Apple GPU via MPS). Each run trains one bounded session, backs up checkpoints to its Hugging Face PR every 30 minutes, publishes the final checkpoint, and queues the next session from that PR until `chain_remaining` reaches 0 or the token target is reached. One-time setup:
+[`.github/workflows/train-offstage.yml`](../.github/workflows/train-offstage.yml) runs this on Offstage Mac Studios (Apple GPU via MPS). Each run trains one bounded session, backs up checkpoints to its Hugging Face PR every 15 minutes, publishes the final checkpoint, and queues the next session from that PR until `chain_remaining` reaches 0 or the token target is reached. One-time setup:
 
 1. The repository must be owned by a GitHub organization connected in the [Offstage console](https://console.offstage.cloud/ci); Offstage's open-source credit covers these runners.
 2. Add an `HF_TOKEN` repository secret with write access to the Hugging Face model repo. Telemetry uses the job's own GitHub token.
