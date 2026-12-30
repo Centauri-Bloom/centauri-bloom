@@ -18427,6 +18427,117 @@
       "validation_tokens": 65536,
       "validation_tokens_seen": 2673868800,
       "validation_windows_per_source": 8
+    },
+    {
+      "architecture": {
+        "context": 1024,
+        "heads": 12,
+        "layers": 26,
+        "vocab_size": 16384,
+        "width": 768
+      },
+      "checkpoint_reported_at": "2026-12-30T00:02:19Z",
+      "checkpoint_status": "local",
+      "checkpoint_step": 40954,
+      "corpus_tokens": 2980737653,
+      "cumulative_elapsed_sec": null,
+      "cumulative_time_source": "unknown",
+      "dataset_stage": "session-10 manifest (Offstage)",
+      "durable_checkpoint_reported_at": null,
+      "durable_checkpoint_step": null,
+      "event_type": "heartbeat",
+      "failure": null,
+      "finished": false,
+      "git_revision": "5152bb8ce72722500f0fec41b957c34e3ea384ea",
+      "grad_norm": 0.29987379908561707,
+      "hardware": "Apple arm64 (MPS)",
+      "last_heartbeat_at": "2026-12-30T00:24:54Z",
+      "last_heartbeat_step": 41069,
+      "lineage_id": "bloom04-text-from-scratch",
+      "loss": 2.883072853088379,
+      "loss_scope": "rank0_last_step_mean_cross_entropy",
+      "loss_step": 41069,
+      "lr": 0.0006,
+      "metrics_source": "trainer_rank0",
+      "model_id": "bloom-text-0.4",
+      "non_finite_loss": false,
+      "parameters": 197655552,
+      "reported_at": "2026-12-30T00:24:54Z",
+      "rolling_tokens_per_sec": 5564.491883345189,
+      "schema_version": 1,
+      "seed": 1003,
+      "sequence": 1358,
+      "session_elapsed_sec": 16067.520923583,
+      "session_id": "bloom-0.4-s11",
+      "session_number": 11,
+      "session_start_step": 39724,
+      "session_start_tokens": 2603352064,
+      "session_target_step": 61036,
+      "session_time_budget_sec": 36000.0,
+      "skipped_steps": 13,
+      "status": "running",
+      "step": 41069,
+      "stop_reason": null,
+      "target_step": 61036,
+      "target_tokens": 4000055296,
+      "throughput_scope": "session_tokens_per_wall_second_includes_eval_checkpoint",
+      "tokens_per_sec": 5485.968894593091,
+      "tokens_per_step": 65536,
+      "tokens_seen": 2691497984,
+      "validation_bpb": 0.9059188849702952,
+      "validation_by_source": {
+        "_all": {
+          "bits_per_byte": 0.9059188849702952,
+          "loss": 2.2290076464414597,
+          "tokens": 65536
+        },
+        "arithmetic": {
+          "bits_per_byte": 0.3644034165459191,
+          "loss": 0.4396437406539917,
+          "tokens": 8192
+        },
+        "cosmopedia-v2": {
+          "bits_per_byte": 0.742519362810128,
+          "loss": 2.440275192260742,
+          "tokens": 8192
+        },
+        "finemath": {
+          "bits_per_byte": 0.6794912048714202,
+          "loss": 1.4793668985366821,
+          "tokens": 8192
+        },
+        "fineweb-edu": {
+          "bits_per_byte": 1.1766954987088585,
+          "loss": 3.3664793968200684,
+          "tokens": 8192
+        },
+        "stackexchange": {
+          "bits_per_byte": 0.9308905481549867,
+          "loss": 1.9981485605239868,
+          "tokens": 8192
+        },
+        "tinystories": {
+          "bits_per_byte": 0.7265981979187949,
+          "loss": 1.9466371536254883,
+          "tokens": 8192
+        },
+        "wikipedia": {
+          "bits_per_byte": 1.142159991366633,
+          "loss": 2.796325206756592,
+          "tokens": 8192
+        },
+        "youtube-commons": {
+          "bits_per_byte": 1.1688793646393612,
+          "loss": 3.365185022354126,
+          "tokens": 8192
+        }
+      },
+      "validation_loss": 2.2290076464414597,
+      "validation_reported_at": "2026-12-29T23:32:00Z",
+      "validation_step": 40800,
+      "validation_tokens": 65536,
+      "validation_tokens_seen": 2673868800,
+      "validation_windows_per_source": 8
     }
   ]
 }
