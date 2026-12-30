@@ -72,7 +72,7 @@ jobs:
           BLOOM_TARGET_STEP: ${{ inputs.target_step }}
           BLOOM_PUBLISH_AS_HF_PR: "true"
           BLOOM_ALLOW_PUBLISH_ON_MOVED_MAIN: "true"
-          BLOOM_HF_BACKUP_EVERY_MIN: "30"
+          BLOOM_HF_BACKUP_EVERY_MIN: "15"
           BLOOM_TELEMETRY: "true"
           BLOOM_TELEMETRY_GITHUB_REPO: ${{ github.repository }}
           BLOOM_RESULT_FILE: ${{ runner.temp }}/bloom-result.json
