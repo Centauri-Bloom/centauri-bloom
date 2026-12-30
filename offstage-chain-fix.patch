@@ -1,0 +1,771 @@
+diff --git a/.github/workflows/offstage-watchdog.yml b/.github/workflows/offstage-watchdog.yml
+new file mode 100644
+index 0000000..d671bbf
+--- /dev/null
++++ b/.github/workflows/offstage-watchdog.yml
+@@ -0,0 +1,47 @@
++name: Keep Offstage Bloom training
++
++# Independent of the training job, so this also covers sessions started with an
++# older version of train-offstage.yml.
++on:
++  workflow_run:
++    workflows: ["Train Bloom on Offstage"]
++    types: [completed]
++    branches: [main]
++  schedule:
++    - cron: "3,13,23,33,43,53 * * * *"
++  workflow_dispatch:
++    inputs:
++      dry_run:
++        description: "Only show what the watchdog would do"
++        type: boolean
++        default: true
++
++permissions:
++  contents: read
++  actions: write
++
++concurrency:
++  group: bloom-offstage-watchdog
++  cancel-in-progress: false
++
++jobs:
++  recover:
++    if: >-
++      ${{ github.repository == 'Centauri-Bloom/centauri-bloom' && github.ref == 'refs/heads/main' }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - name: Recover training if no session is running
++        env:
++          GH_TOKEN: ${{ github.token }}
++          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
++        shell: bash
++        run: |
++          if [ "$DRY_RUN" = "true" ]; then
++            python3 scripts/offstage_watchdog.py --dry-run
++          else
++            python3 scripts/offstage_watchdog.py
++          fi
+diff --git a/.github/workflows/train-offstage.yml b/.github/workflows/train-offstage.yml
+index 3fc8a0c..3a8f768 100644
+--- a/.github/workflows/train-offstage.yml
++++ b/.github/workflows/train-offstage.yml
+@@ -1,4 +1,5 @@
+ name: Train Bloom on Offstage
++run-name: "Train Bloom on Offstage [hours=${{ inputs.train_hours }}, target=${{ inputs.target_step }}, chain=${{ inputs.chain_remaining }}]"
+ 
+ # Runs one bounded training session on an Offstage Mac Studio (Apple GPU via MPS),
+ # publishes the result as a Hugging Face PR, then queues the next session.
+@@ -87,13 +88,33 @@ jobs:
+         env:
+           GH_TOKEN: ${{ github.token }}
+           RESULT: ${{ runner.temp }}/bloom-result.json
+-        run: |
+-          step=$(jq -r .step "$RESULT"); total=$(jq -r .total_steps "$RESULT"); rev=$(jq -r .pr_rev "$RESULT")
+-          target="${{ inputs.target_step }}"
+-          if [ "$step" -ge "$total" ] || { [ "$target" != "0" ] && [ "$step" -ge "$target" ]; }; then
+-            echo "Reached step $step; not queueing another session."; exit 0
+-          fi
+-          gh workflow run train-offstage.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+-            -f parent_revision="$rev" -f train_hours="${{ inputs.train_hours }}" \
+-            -f target_step="$target" -f chain_remaining="$(( ${{ inputs.chain_remaining }} - 1 ))"
+-          echo "Queued next session from $rev"
++          TRAIN_HOURS: ${{ inputs.train_hours }}
++          TARGET_STEP: ${{ inputs.target_step }}
++          CHAIN_REMAINING: ${{ inputs.chain_remaining }}
++        shell: bash
++        run: .venv/bin/python scripts/offstage_dispatch.py
++
++  # Recover immediately if the training runner disappears or its handoff fails.
++  # The separate watchdog workflow also covers this and sessions using older workflows.
++  recover:
++    needs: train
++    if: >-
++      ${{ always() && github.repository == 'Centauri-Bloom/centauri-bloom' && github.ref == 'refs/heads/main' && needs.train.result != 'success' }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      actions: write
++    concurrency:
++      group: bloom-offstage-watchdog
++      cancel-in-progress: false
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          ref: main
++          persist-credentials: false
++      - name: Recover training if no other session is running
++        env:
++          GH_TOKEN: ${{ github.token }}
++        shell: bash
++        run: python3 scripts/offstage_watchdog.py --ignore-run "$GITHUB_RUN_ID"
+diff --git a/docs/training.md b/docs/training.md
+index f19e82b..d32eb5a 100644
+--- a/docs/training.md
++++ b/docs/training.md
+@@ -42,6 +42,12 @@ BLOOM_AUTHORIZE_RUN=1 BLOOM_PARENT_REVISION=refs/pr/4 BLOOM_SHARD_DATASET=Inters
+ 2. Add an `HF_TOKEN` repository secret with write access to the Hugging Face model repo. Telemetry uses the job's own GitHub token.
+ 3. Start it from **Actions → Train Bloom on Offstage → Run workflow**, or `gh workflow run train-offstage.yml -f parent_revision=refs/pr/4`.
+ 
++The next session is queued through GitHub's REST API, so the Offstage runner does not need the GitHub CLI. Each chained session decrements `chain_remaining` by one.
++
++[Keep Offstage Bloom training](../.github/workflows/offstage-watchdog.yml) is a GitHub-hosted safety net. It runs when an Offstage training workflow completes and every 10 minutes. If no training run is active and the newest Hugging Face checkpoint is before step 61,036, it starts a new session from that checkpoint. It also recovers failed or cancelled sessions, with backoff after repeated training failures. A future training run that fails also runs the same recovery job immediately.
++
++To intentionally stop training, disable **Keep Offstage Bloom training** in GitHub Actions and cancel any active training runs (including a pending recovery job). To run a single session, set `chain_remaining` to `0`; if that session succeeds, the watchdog will not start another.
++
+ Each session opens its own Hugging Face PR; review and merge them in order.
+ 
+ ## Local CLI training & shard building
+diff --git a/scripts/offstage_dispatch.py b/scripts/offstage_dispatch.py
+new file mode 100644
+index 0000000..a5d8ecf
+--- /dev/null
++++ b/scripts/offstage_dispatch.py
+@@ -0,0 +1,131 @@
++#!/usr/bin/env python3
++"""Queue the next Offstage session through GitHub's REST API (standard library only)."""
++import json
++import os
++import re
++import subprocess
++import sys
++import tempfile
++import time
++
++
++def call(method, url, token, payload=None):
++    with tempfile.TemporaryDirectory() as tmp:
++        body = os.path.join(tmp, "response")
++        headers = os.path.join(tmp, "headers")
++        with open(headers, "w") as f:
++            f.write(
++                f"Authorization: Bearer {token}\n"
++                "Accept: application/vnd.github+json\n"
++                "X-GitHub-Api-Version: 2022-11-28\n"
++                "Content-Type: application/json\n"
++            )
++        cmd = [
++            "curl", "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "60",
++            "-X", method, url, "-H", f"@{headers}",
++            "--output", body, "--write-out", "%{http_code}",
++        ]
++        if payload is not None:
++            request = os.path.join(tmp, "request")
++            with open(request, "w") as f:
++                json.dump(payload, f)
++            cmd += ["--data-binary", f"@{request}"]
++        p = subprocess.run(cmd, text=True, capture_output=True)
++        text = ""
++        if os.path.exists(body):
++            with open(body, errors="replace") as f:
++                text = f.read()
++        try:
++            code = int(p.stdout.strip())
++        except ValueError:
++            code = 0
++        if p.stderr.strip():
++            print(p.stderr.strip().replace(token, "***") if token else p.stderr.strip(), file=sys.stderr)
++        return p.returncode, code, text.replace(token, "***") if token else text
++
++
++def fail(message):
++    print(f"::error::{message}", file=sys.stderr)
++    return 1
++
++
++def main():
++    env = os.environ
++    token = env.get("GH_TOKEN", "")
++    if not token:
++        return fail("GH_TOKEN is empty; cannot queue the next session.")
++    with open(env["RESULT"]) as f:
++        result = json.load(f)
++    step, total = int(result["step"]), int(result["total_steps"])
++    target = env.get("TARGET_STEP") or "0"
++    remaining = int(env.get("CHAIN_REMAINING") or "0")
++    if step >= total or (int(target) and step >= int(target)):
++        print(f"Reached step {step}; not queueing another session.")
++        return 0
++    if remaining <= 0:
++        print("Chain counter reached zero; not queueing another session.")
++        return 0
++    rev = result.get("pr_rev")
++    if not isinstance(rev, str) or not re.fullmatch(r"refs/pr/[0-9]+", rev):
++        return fail("Published result has no valid Hugging Face PR revision.")
++
++    payload = {
++        "ref": env["GITHUB_REF_NAME"],
++        "inputs": {
++            "parent_revision": rev,
++            "train_hours": env.get("TRAIN_HOURS") or "10",
++            "target_step": target,
++            "chain_remaining": str(remaining - 1),
++        },
++    }
++    api = (
++        f"{env.get('GITHUB_API_URL') or 'https://api.github.com'}/repos/"
++        f"{env['GITHUB_REPOSITORY']}/actions/workflows/train-offstage.yml"
++    )
++    current = int(env["GITHUB_RUN_ID"])
++
++    def newer():
++        rc, code, text = call("GET", api + "/runs?per_page=20", token)
++        if rc or not 200 <= code < 300:
++            return None
++        try:
++            runs = json.loads(text)["workflow_runs"]
++            found = [int(r["id"]) for r in runs if int(r["id"]) > current]
++        except (ValueError, KeyError, TypeError):
++            return None
++        return found[0] if found else 0
++
++    ambiguous = False
++    for attempt in range(1, 6):
++        existing = newer()
++        if existing:
++            print(f"Training run {existing} already exists; not queueing a duplicate.")
++            return 0
++        if ambiguous and existing is None:
++            print("Previous dispatch result is uncertain; waiting for GitHub run status.")
++        else:
++            rc, code, text = call("POST", api + "/dispatches", token, payload)
++            if rc == 0 and 200 <= code < 300:
++                print(f"Queued next session from {rev}; chain_remaining={remaining - 1} (HTTP {code}).")
++                return 0
++            print(f"Dispatch attempt {attempt} failed: curl exit {rc}, HTTP {code}. {text[:1000]}", file=sys.stderr)
++            if rc or code == 0 or code == 408 or 500 <= code < 600 or 200 <= code < 300:
++                ambiguous = True
++            elif code != 429:
++                if not ambiguous:
++                    return fail(f"GitHub rejected the next training session (HTTP {code}).")
++        if attempt < 5:
++            time.sleep(attempt * 10)
++
++    existing = newer()
++    if existing:
++        print(f"Training run {existing} exists; the next session is queued.")
++        return 0
++    return fail("Could not queue the next training session after 5 attempts. The Offstage watchdog will try to recover.")
++
++
++if __name__ == "__main__":
++    try:
++        sys.exit(main())
++    except Exception as exc:
++        sys.exit(fail(f"Could not queue the next training session: {type(exc).__name__}: {exc}"))
+diff --git a/scripts/offstage_watchdog.py b/scripts/offstage_watchdog.py
+new file mode 100644
+index 0000000..a4616f3
+--- /dev/null
++++ b/scripts/offstage_watchdog.py
+@@ -0,0 +1,293 @@
++#!/usr/bin/env python3
++"""GitHub-hosted safety net for the Offstage Bloom training chain."""
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import json
++import os
++import re
++import sys
++import time
++import urllib.error
++import urllib.request
++from datetime import datetime
++
++from offstage_dispatch import call
++
++FINAL_STEP = 61036
++MINIMUM_STEP = 44836
++FIRST_RUN = 52802694851
++HF_REPO = "Centauri-Bloom/Bloom-Text-0.4"
++REPO = os.environ.get("GITHUB_REPOSITORY", "Centauri-Bloom/centauri-bloom")
++API = f"{os.environ.get('GITHUB_API_URL') or 'https://api.github.com'}/repos/{REPO}"
++TRAIN = API + "/actions/workflows/train-offstage.yml"
++TITLE = re.compile(r"Train Bloom on Offstage \[hours=([^,]*), target=([^,]*), chain=([^\]]*)\]")
++
++
++def timestamp(value):
++    return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
++
++
++def github(path, payload=None):
++    token = os.environ.get("GH_TOKEN", "")
++    if not token:
++        raise RuntimeError("GH_TOKEN is empty")
++    return call("GET" if payload is None else "POST", path, token, payload)
++
++
++def gh_get(path):
++    last = ""
++    for attempt in range(4):
++        rc, code, body = github(path)
++        if rc == 0 and 200 <= code < 300:
++            return json.loads(body)
++        last = f"curl exit {rc}, HTTP {code}: {body[:500]}"
++        if 400 <= code < 500 and code not in (408, 429):
++            break
++        if attempt < 3:
++            time.sleep(3 * (attempt + 1))
++    raise RuntimeError(f"GitHub GET {path} failed: {last}")
++
++
++def hf_get(url, missing_ok=False):
++    last = None
++    for attempt in range(4):
++        try:
++            req = urllib.request.Request(url, headers={"User-Agent": "centauri-bloom-watchdog"})
++            with urllib.request.urlopen(req, timeout=30) as r:
++                return json.load(r)
++        except urllib.error.HTTPError as e:
++            if missing_ok and e.code == 404:
++                return None
++            last = e
++            if 400 <= e.code < 500 and e.code not in (408, 429):
++                break
++        except Exception as e:
++            last = e
++        if attempt < 3:
++            time.sleep(3 * (attempt + 1))
++    raise RuntimeError(f"Hugging Face GET {url} failed: {last}")
++
++
++def training_runs():
++    runs = gh_get(TRAIN + "/runs?per_page=30")["workflow_runs"]
++    return sorted(runs, key=lambda r: int(r["id"]))
++
++
++def any_active(runs, ignore=0):
++    return [r for r in runs if r["status"] != "completed" and int(r["id"]) != ignore]
++
++
++def settings(run):
++    title = run.get("display_title") or ""
++    m = TITLE.fullmatch(title)
++    if m:
++        hours, target, chain = (v.strip() for v in m.groups())
++        return {
++            "train_hours": hours or "10",
++            "target_step": target or "0",
++            "chain_remaining": str(int(chain or "0")),
++        }
++    # The session already running when the watchdog was introduced has no custom title.
++    if int(run["id"]) == FIRST_RUN:
++        return {"train_hours": "10", "target_step": "0", "chain_remaining": "20"}
++    return {"train_hours": "10", "target_step": "0", "chain_remaining": "20"}
++
++
++def training_finished(run_id):
++    jobs = gh_get(f"{API}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
++    for job in jobs:
++        for step in job.get("steps") or []:
++            if step.get("name") == "Train, verify and publish":
++                return step.get("conclusion") == "success"
++    return False
++
++
++def newest_checkpoint():
++    discussions = []
++    for page in range(100):
++        data = hf_get(f"https://huggingface.co/api/models/{HF_REPO}/discussions?p={page}")
++        batch = data["discussions"]
++        discussions.extend(batch)
++        if not batch or len(discussions) >= int(data.get("count", len(discussions))):
++            break
++    else:
++        raise RuntimeError("Too many Hugging Face discussion pages")
++
++    refs = hf_get(f"https://huggingface.co/api/models/{HF_REPO}/refs?include_prs=true")
++    main = [b for b in refs.get("branches", []) if b.get("name") == "main"]
++    if not main:
++        raise RuntimeError("Hugging Face main revision not found")
++    prs = {p["ref"]: p["targetCommit"] for p in refs.get("pullRequests", [])}
++    revisions = [("main", main[0]["targetCommit"])]
++    for d in discussions:
++        if d.get("isPullRequest") and d.get("status") in ("open", "draft", "merged"):
++            rev = f"refs/pr/{d['num']}"
++            if rev not in prs:
++                if d.get("status") == "merged":
++                    continue
++                raise RuntimeError(f"Hugging Face did not return {rev}")
++            revisions.append((rev, prs[rev]))
++
++    def inspect(item):
++        rev, sha = item
++        info = hf_get(f"https://huggingface.co/api/models/{HF_REPO}/revision/{sha}")
++        # Match the trainer's selection rule in notebooks/build_train_notebook.py.
++        found = []
++        for sibling in info.get("siblings", []):
++            m = re.fullmatch(r"training/session-(\d+)/checkpoints/step-(\d+)/state\.json", sibling["rfilename"])
++            if m:
++                found.append((int(m.group(1)), int(m.group(2))))
++        if not found:
++            return None
++        session, step = max(found)
++        return {"rev": rev, "sha": sha, "session": session, "step": step}
++
++    with ThreadPoolExecutor(max_workers=6) as pool:
++        candidates = [c for c in pool.map(inspect, revisions) if c]
++
++    if not candidates:
++        raise RuntimeError("No resumable Hugging Face checkpoint found")
++
++    def key(c):
++        preference = 10**9 if c["rev"] == "main" else int(c["rev"].split("/")[-1])
++        return (c["step"], c["session"], preference)
++
++    return max(candidates, key=key)
++
++
++def check(dry_run=False, ignore=0, event="schedule"):
++    runs = training_runs()
++    if not runs:
++        print("No Offstage training runs found.")
++        return 0
++    active = any_active(runs, ignore)
++    if active and dry_run:
++        checkpoint = newest_checkpoint()
++        print("DRY RUN: newest checkpoint: " + json.dumps(checkpoint))
++    if active:
++        print("Training is active: " + ", ".join(f"{r['id']} ({r['status']})" for r in active))
++        return 0
++
++    # Query other active states as well in case the recent list is insufficient.
++    for status in ("queued", "in_progress", "pending", "waiting", "requested"):
++        others = gh_get(TRAIN + f"/runs?status={status}&per_page=100")["workflow_runs"]
++        others = [r for r in others if int(r["id"]) != ignore]
++        if others:
++            print(f"Training run {others[0]['id']} is {status}; nothing to do.")
++            return 0
++
++    latest = runs[-1]
++    latest_id = int(latest["id"])
++    if latest_id < FIRST_RUN:
++        print("Latest run predates this watchdog; nothing to do.")
++        return 0
++    if latest.get("head_branch") != "main":
++        print(f"Latest training run {latest_id} was not on main; leaving it alone.")
++        return 0
++
++    cfg = settings(latest)
++    completed_training = training_finished(latest_id)
++    chain = int(cfg["chain_remaining"])
++    target = int(cfg["target_step"])
++
++    if completed_training and chain <= 0:
++        print(f"Run {latest_id} finished with chain_remaining=0; intentional stop.")
++        return 0
++
++    checkpoint = newest_checkpoint()
++    step = checkpoint["step"]
++    print(f"Newest checkpoint: {checkpoint['rev']} session {checkpoint['session']} step {step}")
++    if step >= FINAL_STEP or (target and step >= target):
++        print(f"Reached the target step; training chain is complete at step {step}.")
++        return 0
++    if step < MINIMUM_STEP:
++        raise RuntimeError(f"Newest checkpoint step {step} is older than {MINIMUM_STEP}; refusing to go backward.")
++
++    # Back off repeated training failures, but keep recovering until the final step.
++    if not completed_training:
++        failures = 0
++        for run in reversed(runs[-6:]):
++            if int(run["id"]) < FIRST_RUN or run.get("conclusion") == "success":
++                break
++            finished = completed_training if int(run["id"]) == latest_id else training_finished(int(run["id"]))
++            if finished:
++                break
++            failures += 1
++        delay = [0, 60, 300, 900, 1800][min(failures, 4)]
++        ended = latest["updated_at"]
++        age = time.time() - timestamp(ended)
++        remaining_wait = delay - age
++        if remaining_wait > 0:
++            if dry_run or remaining_wait > 120:
++                print(f"Run {latest_id} failed; waiting another {int(remaining_wait)} seconds before recovery.")
++                if not dry_run:
++                    return 0
++            else:
++                print(f"Waiting {int(remaining_wait) + 1} seconds before recovering run {latest_id}.")
++                time.sleep(remaining_wait + 1)
++    elif latest.get("conclusion") != "success":
++        print(f"Run {latest_id} saved and published training but did not finish its handoff.")
++    elif event == "schedule" and time.time() - timestamp(latest["updated_at"]) < 60:
++        print("Successful run just finished; giving its handoff a moment.")
++        return 0
++
++    next_chain = max(chain - 1, 0) if completed_training else chain
++    inputs = {
++        "parent_revision": "" if checkpoint["rev"] == "main" else checkpoint["rev"],
++        "train_hours": cfg["train_hours"],
++        "target_step": cfg["target_step"],
++        "chain_remaining": str(next_chain),
++    }
++    payload = {"ref": "main", "inputs": inputs}
++
++    def changed():
++        fresh = training_runs()
++        return bool(any_active(fresh, ignore)) or any(int(r["id"]) > latest_id for r in fresh)
++
++    if dry_run:
++        print("DRY RUN: would dispatch " + json.dumps(payload))
++        return 0
++
++    ambiguous = False
++    for attempt in range(1, 5):
++        if changed():
++            print("Another training run appeared; not dispatching a duplicate.")
++            return 0
++        rc, code, body = github(TRAIN + "/dispatches", payload)
++        if rc == 0 and 200 <= code < 300:
++            print(f"Dispatched recovery session: {json.dumps(inputs)} (HTTP {code}).")
++            # Keep the watchdog lock until GitHub lists the new run.
++            for _ in range(12):
++                if changed():
++                    print("Recovery run is now listed.")
++                    return 0
++                time.sleep(5)
++            raise RuntimeError("GitHub accepted the dispatch, but the new training run has not appeared yet.")
++        print(f"Dispatch attempt {attempt} failed: curl exit {rc}, HTTP {code}. {body[:1000]}", file=sys.stderr)
++        if rc or code == 0 or code == 408 or 500 <= code < 600 or 200 <= code < 300:
++            ambiguous = True
++        elif code != 429 and not ambiguous:
++            raise RuntimeError(f"GitHub rejected recovery dispatch (HTTP {code}).")
++        if attempt < 4:
++            time.sleep(attempt * 10)
++
++    if changed():
++        print("A new training run is listed.")
++        return 0
++    raise RuntimeError("Could not dispatch a recovery training session after 4 attempts.")
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--dry-run", action="store_true")
++    parser.add_argument("--ignore-run", type=int, default=0)
++    args = parser.parse_args()
++    return check(args.dry_run, args.ignore_run, os.environ.get("GITHUB_EVENT_NAME", "schedule"))
++
++
++if __name__ == "__main__":
++    try:
++        sys.exit(main())
++    except Exception as exc:
++        print(f"::error::{type(exc).__name__}: {exc}", file=sys.stderr)
++        sys.exit(1)
+diff --git a/tests/test_offstage_chain.py b/tests/test_offstage_chain.py
+new file mode 100644
+index 0000000..30c2d33
+--- /dev/null
++++ b/tests/test_offstage_chain.py
+@@ -0,0 +1,205 @@
++import importlib.util
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import json
++from pathlib import Path
++import sys
++import threading
++
++import pytest
++
++ROOT = Path(__file__).resolve().parents[1]
++SCRIPTS = ROOT / "scripts"
++
++
++def load(name):
++    if str(SCRIPTS) not in sys.path:
++        sys.path.insert(0, str(SCRIPTS))
++    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
++
++
++@pytest.fixture
++def dispatch(tmp_path, monkeypatch):
++    module = load("offstage_dispatch")
++    state = {"responses": [], "posts": [], "runs": [], "create_on_error": False}
++
++    class Handler(BaseHTTPRequestHandler):
++        def log_message(self, *args):
++            pass
++
++        def reply(self, code, body=b""):
++            self.send_response(code)
++            self.send_header("Content-Length", str(len(body)))
++            self.end_headers()
++            self.wfile.write(body)
++
++        def do_GET(self):
++            self.reply(200, json.dumps({"workflow_runs": state["runs"]}).encode())
++
++        def do_POST(self):
++            length = int(self.headers["Content-Length"])
++            state["posts"].append((self.path, self.headers.get("Authorization"), json.loads(self.rfile.read(length))))
++            code = state["responses"].pop(0)
++            if 200 <= code < 300 or state["create_on_error"]:
++                state["runs"].append({"id": 101, "status": "queued"})
++            self.reply(code, b"" if code == 204 else b'{"message":"test response"}')
++
++    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    result = tmp_path / "result.json"
++    result.write_text(json.dumps({"step": 45000, "total_steps": 61036, "pr_rev": "refs/pr/10"}))
++    env = {
++        "GH_TOKEN": "test-token",
++        "RESULT": str(result),
++        "TRAIN_HOURS": "10",
++        "TARGET_STEP": "0",
++        "CHAIN_REMAINING": "20",
++        "GITHUB_REF_NAME": "main",
++        "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
++        "GITHUB_REPOSITORY": "Centauri-Bloom/centauri-bloom",
++        "GITHUB_RUN_ID": "100",
++    }
++    for k, v in env.items():
++        monkeypatch.setenv(k, v)
++    monkeypatch.setattr(module.time, "sleep", lambda _: None)
++    yield module, state, result
++    server.shutdown()
++    server.server_close()
++    thread.join()
++
++
++def test_dispatch_decrements_chain(dispatch):
++    m, s, _ = dispatch
++    s["responses"] = [204]
++    assert m.main() == 0
++    path, auth, payload = s["posts"][0]
++    assert path == "/repos/Centauri-Bloom/centauri-bloom/actions/workflows/train-offstage.yml/dispatches"
++    assert auth == "Bearer test-token"
++    assert payload == {"ref": "main", "inputs": {
++        "parent_revision": "refs/pr/10", "train_hours": "10",
++        "target_step": "0", "chain_remaining": "19"}}
++
++
++def test_dispatch_retries_transient_errors(dispatch):
++    m, s, _ = dispatch
++    s["responses"] = [503, 429, 200]
++    assert m.main() == 0
++    assert len(s["posts"]) == 3
++
++
++def test_dispatch_does_not_duplicate_ambiguous_request(dispatch):
++    m, s, _ = dispatch
++    s["responses"] = [502]
++    s["create_on_error"] = True
++    assert m.main() == 0
++    assert len(s["posts"]) == 1
++
++
++@pytest.mark.parametrize("responses", [[403], [422], [302], [500, 500, 500, 500, 500]])
++def test_dispatch_fails_on_errors(dispatch, responses, capsys):
++    m, s, _ = dispatch
++    s["responses"] = list(responses)
++    assert m.main() == 1
++    assert len(s["posts"]) == len(responses)
++    assert "::error::" in capsys.readouterr().err
++
++
++@pytest.mark.parametrize("step,target,chain", [
++    (61036, "0", "20"), (45000, "45000", "20"), (45000, "0", "0")])
++def test_dispatch_stops_when_requested(dispatch, monkeypatch, step, target, chain):
++    m, s, result = dispatch
++    result.write_text(json.dumps({"step": step, "total_steps": 61036, "pr_rev": "refs/pr/10"}))
++    monkeypatch.setenv("TARGET_STEP", target)
++    monkeypatch.setenv("CHAIN_REMAINING", chain)
++    assert m.main() == 0
++    assert not s["posts"]
++
++
++@pytest.fixture
++def watchdog(monkeypatch):
++    m = load("offstage_watchdog")
++    run = {
++        "id": m.FIRST_RUN, "status": "completed", "conclusion": "failure",
++        "head_branch": "main", "display_title": "Train Bloom on Offstage",
++        "updated_at": "2020-01-01T00:00:00Z",
++    }
++    state = {
++        "runs": [run], "finished": True, "step": 44836, "posts": [],
++        "post_codes": [204],
++    }
++
++    def get(path):
++        if "?status=" in path:
++            return {"workflow_runs": []}
++        return {"workflow_runs": list(state["runs"])}
++
++    def post(path, payload=None):
++        state["posts"].append(payload)
++        code = state["post_codes"].pop(0)
++        if code == 204:
++            state["runs"].append({"id": m.FIRST_RUN + 1, "status": "queued"})
++        return 0, code, ""
++
++    monkeypatch.setattr(m, "training_runs", lambda: list(state["runs"]))
++    monkeypatch.setattr(m, "gh_get", get)
++    monkeypatch.setattr(m, "github", post)
++    monkeypatch.setattr(m, "training_finished", lambda _: state["finished"])
++    monkeypatch.setattr(m, "newest_checkpoint", lambda: {
++        "rev": "refs/pr/9", "sha": "abc", "session": 12, "step": state["step"]})
++    monkeypatch.setattr(m.time, "sleep", lambda _: None)
++    return m, state
++
++
++def test_watchdog_recovers_current_session_handoff(watchdog):
++    m, s = watchdog
++    assert m.check() == 0
++    assert s["posts"] == [{"ref": "main", "inputs": {
++        "parent_revision": "refs/pr/9", "train_hours": "10",
++        "target_step": "0", "chain_remaining": "19"}}]
++    assert m.check() == 0
++    assert len(s["posts"]) == 1
++
++
++def test_watchdog_recovers_interrupted_training(watchdog):
++    m, s = watchdog
++    s["finished"] = False
++    s["post_codes"] = [503, 204]
++    assert m.check() == 0
++    assert len(s["posts"]) == 2
++    assert s["posts"][-1]["inputs"]["chain_remaining"] == "20"
++
++
++def test_watchdog_ignores_only_its_own_fallback_parent(watchdog):
++    m, s = watchdog
++    s["runs"][0]["status"] = "in_progress"
++    assert m.check() == 0
++    assert not s["posts"]
++    assert m.check(ignore=m.FIRST_RUN) == 0
++    assert len(s["posts"]) == 1
++
++
++@pytest.mark.parametrize("step,title", [
++    (61036, "Train Bloom on Offstage [hours=10, target=0, chain=5]"),
++    (46000, "Train Bloom on Offstage [hours=10, target=46000, chain=5]"),
++    (46000, "Train Bloom on Offstage [hours=10, target=0, chain=0]"),
++])
++def test_watchdog_respects_completion(watchdog, step, title):
++    m, s = watchdog
++    s["step"] = step
++    s["runs"][0]["display_title"] = title
++    s["runs"][0]["conclusion"] = "success"
++    assert m.check() == 0
++    assert not s["posts"]
++
++
++def test_watchdog_dry_run_and_old_checkpoint(watchdog):
++    m, s = watchdog
++    assert m.check(dry_run=True) == 0
++    assert not s["posts"]
++    s["step"] = 44835
++    with pytest.raises(RuntimeError, match="older"):
++        m.check()
++    assert not s["posts"]
