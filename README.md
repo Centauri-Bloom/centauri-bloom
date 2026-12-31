@@ -8,18 +8,18 @@ An independent, open-source experiment in training small language models from ra
 
 ## Current status & models
 
-Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 7**, at **step 30,532** (**2,000,945,152** cumulative token exposures, held-out **0.920035** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/50e2181cc0bb70ae8f08c2002c86c1da38283bff). The target is provisional and subject to evaluation and available compute. Session 8 has been submitted to Kaggle; a queued job is not a completed or published checkpoint. Check the [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) for recorded telemetry.
+Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 10**, at **step 39,724** (**2,603,352,064** cumulative token exposures, held-out **0.907195** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e). The target is provisional and subject to evaluation and available compute. Check the [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) for recorded telemetry.
 
 | Generation | Base model | Instruction-tuned variant |
 |---|---|---|
 | 0.1 | [Text 0.1](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.1) (~14.0M) | Historical experiments |
 | 0.2 | [Text 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.2) (~50M) | [Chat 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.2) |
 | 0.3 | [Text 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/8) (98.4M) | [Chat 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/9) |
-| 0.4 | [Text 0.4, session 7](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/50e2181cc0bb70ae8f08c2002c86c1da38283bff) (197.7M, step 30,532 / 2.001B exposures) | Planned after base pretraining |
+| 0.4 | [Text 0.4, session 10](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e) (197.7M, step 39,724 / 2.603B exposures) | Planned after base pretraining |
 
 ## Contribute
 
-Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/InterstellarNerd8760/centauri-bloom/issues). Useful entry points include [CPU GGUF inference verification](https://github.com/InterstellarNerd8760/centauri-bloom/issues/72), [dataset audits](https://github.com/InterstellarNerd8760/centauri-bloom/issues/11), and [Wikipedia stage preparation](https://github.com/InterstellarNerd8760/centauri-bloom/issues/83). These tasks do not require a GPU. Coordinate any training run before starting it.
+Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/Centauri-Bloom/centauri-bloom/issues). Useful entry points include [CPU GGUF inference verification](https://github.com/Centauri-Bloom/centauri-bloom/issues/72), [dataset audits](https://github.com/Centauri-Bloom/centauri-bloom/issues/11), and [Wikipedia stage preparation](https://github.com/Centauri-Bloom/centauri-bloom/issues/83). These tasks do not require a GPU. Coordinate any training run before starting it.
 
 ## Train Bloom (primary contributor entrypoint)
 
@@ -41,7 +41,7 @@ See the [candidate reviewer](docs/candidate-review.md) and [hardware support](do
 Python 3.11 recommended.
 
 ```sh
-git clone https://github.com/InterstellarNerd8760/centauri-bloom.git
+git clone https://github.com/Centauri-Bloom/centauri-bloom.git
 cd centauri-bloom
 python -m venv .venv
 source .venv/bin/activate

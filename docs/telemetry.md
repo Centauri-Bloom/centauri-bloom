@@ -1,11 +1,11 @@
 # Live Training Telemetry
 
-Centauri Bloom publishes live training progress to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) via the `training-telemetry` branch of `InterstellarNerd8760/centauri-bloom`.
+Centauri Bloom publishes live training progress to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) via the `training-telemetry` branch of `Centauri-Bloom/centauri-bloom`.
 
 ## How it works
 
 1. During training, `bloom.pretrain.train` (or Cell 3 of [`notebooks/train.ipynb`](../notebooks/train.ipynb)) enables the telemetry emitter (`bloom/pretrain/telemetry.py`) when `--telemetry` is passed.
-2. When `--telemetry-github-repo InterstellarNerd8760/centauri-bloom` is set and `BLOOM_TELEMETRY_GITHUB_TOKEN` (a GitHub PAT with `Contents: write`) is present in the environment, the trainer pushes updated `status.json` heartbeats and checkpoint events to the `training-telemetry` branch roughly every 30 seconds.
+2. When `--telemetry-github-repo Centauri-Bloom/centauri-bloom` is set and `BLOOM_TELEMETRY_GITHUB_TOKEN` (a GitHub PAT with `Contents: write`) is present in the environment, the trainer pushes updated `status.json` heartbeats and checkpoint events to the `training-telemetry` branch roughly every 30 seconds.
 3. The live monitor page at [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) polls `status.json` every 2 minutes and updates its freshness badge every 30 seconds.
 
 ## CLI flags
@@ -19,7 +19,7 @@ Centauri Bloom publishes live training progress to [westonrosch.com/projects/cen
 --telemetry-dataset-stage "session-5 manifest (Kaggle)" \
 --telemetry-hardware "2x NVIDIA Tesla T4" \
 --telemetry-git-revision "$COMMIT_SHA" \
---telemetry-github-repo InterstellarNerd8760/centauri-bloom \
+--telemetry-github-repo Centauri-Bloom/centauri-bloom \
 --telemetry-push-interval-s 30
 ```
 

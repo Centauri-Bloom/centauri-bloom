@@ -141,7 +141,7 @@ def test_live_github_status_pusher_mocked_http(tmp_path, monkeypatch):
         raise AssertionError(f"unexpected method {method}")
 
     pusher = _GitHubStatusPusher(
-        repo="InterstellarNerd8760/centauri-bloom",
+        repo="Centauri-Bloom/centauri-bloom",
         branch="training-telemetry",
         path="status.json",
         token="test-token",
@@ -180,7 +180,7 @@ def test_live_github_status_pusher_failure_is_isolated(tmp_path):
 
     t = create(tmp_path, args(telemetry_session="s5-fail-isolated"))
     t.pusher = _GitHubStatusPusher(
-        repo="InterstellarNerd8760/centauri-bloom",
+        repo="Centauri-Bloom/centauri-bloom",
         branch="training-telemetry",
         path="status.json",
         token="secret-should-not-leak",
