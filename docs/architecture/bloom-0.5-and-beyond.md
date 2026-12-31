@@ -1,15 +1,17 @@
 # Bloom 0.5 and beyond: architecture design
 
-Status: **Bloom 0.5 size decided by Weston on 2026-12-31:** the wider model at about 355M parameters (width 1,024). The winning architecture will be chosen by the bake-off. Other open questions are listed in [Section 10](#10-roadmap-and-open-questions). Nothing here changes the live Bloom 0.4 training run.
+Status: **Bloom 0.5 architecture, size, and context plan decided by Weston on 2026-12-31:** a Llama-style transformer at about 355M parameters (width 1,024), with no bake-off. Other open questions are listed in [Section 10](#10-roadmap-and-open-questions). Nothing here changes the live Bloom 0.4 training run.
 
 ## Summary
 
 - **Bloom 0.4 finishes as planned.** It is a GPT-2-style transformer, and it is training normally. Nothing in this document touches it.
 - **Jaron is right that the GPT-2 design is dated.** The usual replacement today is the Llama-style transformer: rotary position embeddings (RoPE), RMSNorm, a SwiGLU feed-forward layer, no biases, and grouped-query attention (GQA). Recent small models such as SmolLM2 (135M and 360M) use exactly this block.
-- **Mamba-2 is a real option, but it is not a clear upgrade at our size.** Pure state-space models match transformers on many tasks but lag on copying and recall. The strongest published hybrids are mostly Mamba layers with a few attention layers. Mamba-2's fast kernels are written in Triton for NVIDIA GPUs, so on the Offstage Macs (Apple MPS) it would run a plain-PyTorch path whose speed we have not measured.
-- **Recommendation:** make **Llama-style the default for Bloom 0.5** (about 355M parameters at width 1,024, same 16k tokenizer, context 2,048), keep a **Mamba-2/attention hybrid as the fallback**, and decide between them with a **small bake-off at about 50M parameters on Kaggle** after 0.4 finishes and is fine-tuned on Jaron's data.
+- **Mamba-2 remains background for a possible later experiment.** It is not a clear upgrade at our size. Pure state-space models match transformers on many tasks but lag on copying and recall. The strongest published hybrids are mostly Mamba layers with a few attention layers. Mamba-2's fast kernels are written in Triton for NVIDIA GPUs, so on the Offstage Macs (Apple MPS) it would run a plain-PyTorch path whose speed we have not measured.
+- **Bloom 0.5 is Llama-style:** RoPE, RMSNorm, SwiGLU, no biases, tied embeddings, and GQA; width 1,024, 30 layers, 16 query / 4 KV heads, head dim 64, ffn 2,816, **355,005,440 parameters**. The same 16k tokenizer is recommended. Mamba-2 and Mamba-2/attention hybrids are not the fallback for 0.5.
+- **No bake-off.** After 0.4 finishes and is fine-tuned on Jaron's data, run a **short speed and sanity check of the 355M Llama-style model** (a few hours, not weeks) on an Offstage Mac and Kaggle T4.
+- **Context: more is better.** Pretrain 0.5 at context **2,048 with RoPE**, falling back to 1,024 only if the speed check shows a big slowdown. After pretraining, extend to **4,096–8,192** with a short long-context phase.
 - **Do not change the tokenizer for 0.5.** Changing it means rebuilding every shard and breaks comparisons with 0.4 and the browser chat.
-- All speeds, times, and costs below are **estimates** unless marked as measured. No benchmark scores are claimed for any architecture; that is what the bake-off is for.
+- All speeds, times, and costs below are **estimates** unless marked as measured. No benchmark scores are claimed for any architecture.
 
 ## Contents
 
@@ -20,10 +22,11 @@ Status: **Bloom 0.5 size decided by Weston on 2026-12-31:** the wider model at a
 5. [Training recipe](#5-training-recipe)
 6. [Data and curriculum points that interact with architecture](#6-data-and-curriculum-points-that-interact-with-architecture)
 7. [Compute plan](#7-compute-plan)
-8. [Bake-off plan](#8-bake-off-plan)
+8. [Speed and sanity check](#8-speed-and-sanity-check)
 9. [Compatibility](#9-compatibility)
 10. [Roadmap and open questions](#10-roadmap-and-open-questions)
 11. [Sources](#11-sources)
+12. [Appendix: earlier bake-off plan (not planned)](#appendix-earlier-bake-off-plan-not-planned)
 
 ## 1. Where Bloom 0.4 is today
 
@@ -65,7 +68,7 @@ What is dated:
 
 ## 2. Architecture options
 
-### 2.1 Llama-style transformer (recommended default)
+### 2.1 Llama-style transformer (chosen for 0.5)
 
 Same overall shape as 0.4 (stacked blocks of attention + MLP), with the replacements in the table above:
 
@@ -81,7 +84,7 @@ Evidence it is the mainstream small-model choice: the [SmolLM2](https://arxiv.or
 Pros: runs on plain PyTorch on both CUDA and MPS, easy to write and debug, supported by llama.cpp and most inference tools once exported in Llama format, easy long-context extension.
 Cons: attention cost grows with the square of context length (fine at 1–4k).
 
-### 2.2 Mamba-2 (state-space model)
+### 2.2 Mamba-2 (state-space model; background for a possible later experiment)
 
 [Mamba-2](https://arxiv.org/abs/2405.21060) replaces attention with a selective state-space layer. Its cost grows linearly with sequence length, and generation keeps a fixed-size state instead of a growing KV cache. The paper reports the Mamba-2 core layer is 2–8× faster than Mamba-1's and competitive with transformers on language modeling.
 
@@ -91,23 +94,23 @@ Limits that matter for Bloom:
 - **Hardware.** The official [`mamba-ssm`](https://github.com/state-spaces/mamba) Mamba-2 path uses Triton kernels (`ssd_combined.py` imports Triton), and Triton targets NVIDIA (and some AMD) GPUs, not Apple MPS. A plain-PyTorch Mamba-2 exists in Hugging Face `transformers`, which falls back to ordinary PyTorch when the kernels are missing. There are unofficial macOS ports. **We have not measured any of these on the Offstage Macs.**
 - **Tooling.** Browser chat, the GGUF exporter, and KV-cached generation in this repo all assume the current transformer block.
 
-### 2.3 Hybrids (mostly Mamba-2, a few attention layers)
+### 2.3 Hybrids (mostly Mamba-2, a few attention layers; background for a possible later experiment)
 
 Hybrids mix Mamba-2 layers, attention layers, and MLP layers. In the NVIDIA 8B study, a hybrid with 43% Mamba-2, 7% attention, and 50% MLP layers beat the transformer on all 12 standard tasks (+2.65 points on average). [Nemotron-H](https://arxiv.org/abs/2504.03624) uses the same idea at 8B and 56B for cheaper inference. [Hymba](https://arxiv.org/abs/2411.13676) runs attention and SSM heads in parallel inside a layer, aimed at small models.
 
 Pros: keeps some exact recall from attention, cheaper inference at long context.
 Cons: same kernel problem on MPS, more code, more ways to get the layer pattern wrong, and weaker ecosystem support. Most published speedups are about **inference** on NVIDIA hardware, not training speed on Macs.
 
-### 2.4 Recommendation
+### 2.4 Decision
 
 | Choice | Pick |
 |---|---|
-| Default for 0.5 | **Llama-style transformer** |
-| Fallback if the bake-off shows it clearly better *and* fast enough on MPS | **Mamba-2/attention hybrid** (Nemotron-H style: Mamba-2, MLP, and a few attention layers) |
+| **Bloom 0.5 (decided 2026-12-31)** | **Llama-style transformer** |
+| Possible later experiment, not planned for 0.5 | **Mamba-2/attention hybrid** (Nemotron-H style: Mamba-2, MLP, and a few attention layers) |
 | Not recommended alone | Pure Mamba-2 (recall weakness, kernel problem) |
-| Control | Current 0.4 block, so we know what the change buys |
+| Reference | Current 0.4 block and its measured results |
 
-Why: the Llama-style block fixes everything in 0.4 that is actually dated, runs well on both of our machines, and keeps export and tooling simple. The hybrid is the only alternative with strong published evidence of beating transformers, so it deserves a fair test rather than being dismissed.
+Why: the Llama-style block fixes everything in 0.4 that is actually dated, runs well on both of our machines, and keeps export and tooling simple. The hybrid is the only alternative with strong published evidence of beating transformers, so its analysis is kept here in case we revisit it later.
 
 ### 2.5 Concrete configs and parameter counts
 
@@ -119,7 +122,7 @@ Parameter formulas used:
 - Llama-style: embedding `vocab×width`; per layer attention `width² + 2×width×(kv_heads×head_dim) + width²`, MLP `3×width×ffn`, two RMSNorms `2×width`; final RMSNorm `width`.
 - Mamba-2 mixer: `in_proj` `width×(2×d_inner + 2×groups×state + heads)`, depthwise conv, three per-head vectors, gated RMSNorm, `out_proj`.
 
-#### Bake-off size (about 50M)
+#### About 50M (earlier bake-off configs, not planned)
 
 | ID | Architecture | Shape | Parameters |
 |---|---|---|---:|
@@ -135,10 +138,10 @@ The four are within 0.7% of each other.
 | Architecture | Shape | Parameters |
 |---|---|---:|
 | 0.4 today (for comparison) | width 768, 26 layers, 12 heads | 197,655,552 |
-| **Llama-style (proposed 0.5)** | **width 1,024**, **30 layers**, 16 query / **4 KV** heads, head dim 64, SwiGLU ffn 2,816, RoPE, context 2,048 | **355,005,440** |
-| Hybrid (fallback) | width 1,024, 21 M + 4 \* + 21 -, ffn 2,816 | 347,577,568 |
+| **Llama-style (chosen for 0.5)** | **width 1,024**, **30 layers**, 16 query / **4 KV** heads, head dim 64, SwiGLU ffn 2,816, RoPE, context 2,048 | **355,005,440** |
+| Hybrid (possible later experiment only) | width 1,024, 21 M + 4 \* + 21 -, ffn 2,816 | 347,577,568 |
 
-On 2026-12-31, Weston decided that Bloom 0.5 will be this wider model, about 350M parameters, instead of the smaller width-768 alternative. The Llama-style config splits the 1,024 width into 16 query heads × 64 dimensions. Both 0.5 parameter counts were rechecked on 2026-12-31 by instantiating the modules in PyTorch on CPU.
+On 2026-12-31, Weston decided that Bloom 0.5 will be this wider model, about 350M parameters, instead of the smaller width-768 alternative. The Llama-style config splits the 1,024 width into 16 query heads × 64 dimensions. Both the Llama-style and hybrid parameter counts in this table were rechecked on 2026-12-31 by instantiating the modules in PyTorch on CPU.
 
 #### Smaller alternative (about 200M, width 768; not selected for 0.5)
 
@@ -176,13 +179,13 @@ Current: 16,384-token byte-level BPE with digit merges removed, so numbers are a
 - 0.4 uses learned positions and 1,024 tokens. A learned table has one row per position, so it cannot be used past 1,024.
 - RoPE has no length limit built in, but a model still does poorly past the length it was trained on. Long-context extension methods such as [YaRN](https://arxiv.org/abs/2309.00071) continue training at a longer length with rescaled RoPE frequencies, using far fewer tokens than training long from scratch.
 
-Plan:
+Plan (decided by Weston on 2026-12-31; more context is better):
 
-1. **0.5: train at context 2,048 with RoPE.** Cost: attention is a minority of compute at width 1,024, so the slowdown should be small, but it must be measured in the speed test. Memory grows with sequence length, so the micro-batch may need to drop from 2 to 1 on MPS with more gradient accumulation, keeping 65,536 tokens per step.
-2. **Fallback: context 1,024** if 2,048 costs more than about 15% throughput (threshold for discussion).
-3. **Later: extend to 4,096 or 8,192** with a short continued-training phase at the end of a run (during or after the LR decay), and evaluate on long documents. Only do this if there is a use for long inputs (for example long instruction data).
+1. **0.5: pretrain at context 2,048 with RoPE.** Cost: attention is a minority of compute at width 1,024, so the slowdown should be small, but it must be measured in the speed check. Memory grows with sequence length, so the micro-batch may need to drop from 2 to 1 on MPS with more gradient accumulation, keeping 65,536 tokens per step.
+2. **Context fallback: 1,024**, only if the speed check shows a big slowdown at 2,048.
+3. **After pretraining: extend to 4,096 or 8,192** with a short continued-training phase using RoPE base scaling or [YaRN](https://arxiv.org/abs/2309.00071). Evaluate on long documents and check that short-context quality does not regress. Keep the pretrained 0.5 checkpoint so the extension can start from it again.
 
-Note: the browser engine stores a KV cache sized to `context` and rejects longer inputs, and its WebGPU path has a workgroup-memory limit tied to context (`browser_problems` in `bloom/pretrain/model.py`). A longer context also needs browser work if browser chat must support it.
+Note: the browser engine stores a KV cache sized to `context` and rejects longer inputs, and its WebGPU path has a workgroup-memory limit tied to context (`browser_problems` in `bloom/pretrain/model.py`). A longer context also needs browser work if browser chat must support it. Save the RoPE settings with the config, and export the scaled RoPE settings for the extended model.
 
 ## 5. Training recipe
 
@@ -203,8 +206,8 @@ Note: the browser engine stores a KV cache sized to `context` and rejects longer
 
 This is not a data plan. These are the places where architecture choices and data meet.
 
-- **Same data for every bake-off run.** Use one fixed shard set (the current 0.4 mixture, `s5`: FineWeb-Edu 62%, Wikipedia 12%, Cosmopedia v2 7%, FineMath 7%, YouTube-Commons 4.5%, Stack Exchange 4%, arithmetic 2.5%, TinyStories 1%) so differences come from architecture only.
-- **Per-source validation matters.** If Mamba-2 or the hybrid is weaker at recall, it may show up on sources that depend on repeating earlier text. Report bits-per-byte per source, not just the average.
+- **Same data for every speed and sanity check.** Use one fixed shard set (the current 0.4 mixture, `s5`: FineWeb-Edu 62%, Wikipedia 12%, Cosmopedia v2 7%, FineMath 7%, YouTube-Commons 4.5%, Stack Exchange 4%, arithmetic 2.5%, TinyStories 1%) so the context-length comparison is not affected by differences in data.
+- **Per-source validation matters.** If Mamba-2 or the hybrid is tried in a later experiment and is weaker at recall, it may show up on sources that depend on repeating earlier text. Report bits-per-byte per source, not just the average.
 - **Arithmetic uses single-digit tokens.** Keep that rule in any tokenizer change, because the arithmetic data and locked eval depend on it.
 - **Decay-phase data.** With WSD, the decay phase is a good place to raise the share of high-quality data (as SmolLM2 does with staged mixtures). This is independent of architecture but should be decided before 0.5 starts.
 - **Corpus size.** The telemetry reports about 2.98B corpus tokens. A 0.5 run of 7B tokens sees the corpus about 7 / 2.98 = 2.35 times, and 14B tokens about 14 / 2.98 = 4.70 times; longer runs repeat data more. Repetition is a data question, but it affects how many tokens are worth spending.
@@ -224,7 +227,7 @@ Measured speeds for the 0.4 model (197.7M):
 
 | Size | Parameters | Est. Offstage tok/s | Est. 1×T4 tok/s | Est. 2×T4 tok/s |
 |---|---:|---:|---:|---:|
-| Bake-off | about 50M | about 22,000 | about 30,000 | about 54,000 |
+| Earlier bake-off (50M, not planned) | about 50M | about 22,000 | about 30,000 | about 54,000 |
 | Smaller alternative (200M, not selected) | 201.4M | about 5,450 | about 7,500 | about 13,300 |
 | **0.5** | **355.0M** | about 3,090 | about 4,250 | about 7,520 |
 | 1B | 1,071.7M | about 1,020 | about 1,410 | about 2,490 |
@@ -248,7 +251,7 @@ Math check for 0.5 (estimates):
 - 7B: 7,000,000,000 / 3,090 / 3,600 = about 629 hours; 629 / 24 = 26.2 days; 629 × $1.10 = about $692.
 - 14B: 14,000,000,000 / 3,090 / 3,600 = about 1,258 hours; 1,258 / 24 = 52.4 days; 1,258 × $1.10 = about $1,384.
 
-These estimates use the Llama-style parameter count and the existing estimate method. The run will also need enough memory for the larger model on its training machine; check peak memory in the speed test.
+These estimates use the Llama-style parameter count and the existing estimate method. The run will also need enough memory for the larger model on its training machine; check peak memory in the speed test. These estimates do not separately account for the context length; the speed and sanity check will measure the difference between 2,048 and 1,024. The later long-context phase is additional and has not been estimated.
 
 What this means:
 
@@ -258,60 +261,22 @@ What this means:
 
 Where things run:
 
-- **Bake-off:** Kaggle (free, T4). It is also the only place where Mamba-2 kernels could run fast.
+- **Speed and sanity check:** an Offstage Mac (MPS) and Kaggle (free, T4).
 - **0.5 pretraining:** Offstage, same chained-session setup as 0.4, unless GPUs become available.
 - **Speed tests:** `bloom.pretrain.speedtest` on each machine before committing to a long run.
 
-## 8. Bake-off plan
+## 8. Speed and sanity check
 
-Goal: pick the 0.5 architecture with a fair, small, cheap comparison.
+There is **no bake-off** (decided 2026-12-31). Instead, run a short speed and sanity check on the **355M Llama-style model**, taking a few hours in total, not weeks. Do it on each machine before committing to the full run:
 
-### Experiment matrix
+1. **Throughput:** measure real training tok/s on an Offstage Mac (MPS) and on Kaggle T4, and record peak memory.
+2. **Context:** compare throughput at context **2,048** and **1,024** on both machines, keeping tokens per step the same. Use 2,048 unless it causes a big slowdown; only then fall back to 1,024.
+3. **Loss:** run a short training check and confirm the loss drops normally, with no non-finite values or abnormal gradient spikes.
+4. **Resume:** save a checkpoint, stop, and resume from it. Confirm the model and training state restore correctly and the loss continues consistently.
 
-| ID | Model | Parameters | Data | Tokens |
-|---|---|---:|---|---:|
-| A | Current 0.4 block | 49,894,912 | fixed `s5` shards, 16k tokenizer | 1B |
-| B | Llama-style | 49,691,136 | same | 1B |
-| C | Pure Mamba-2 | 49,671,808 | same | 1B |
-| D | Hybrid | 49,583,072 | same | 1B |
+Keep this check's checkpoints separate from the live 0.4 run, and use a separate HF repo if uploading anything, so nothing writes to the 0.4 repo. If the check passes, use its measured speeds to revisit the compute estimates in Section 7 before starting 0.5.
 
-Same seed, same batch (65,536 tokens/step), same WSD schedule, same optimizer. Context 1,024 for all four in the bake-off, so context length is not a confound; test 2,048 separately for the winner.
-
-Optional extras, only if time allows: B with context 2,048; B with Muon; a second seed for the top two.
-
-### Budget
-
-At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e9 / 30,000 / 3,600 = **9.3 hours**; four runs take about **37 T4-hours**. On 2×T4 (estimated 54,000 tok/s) it is about 5.2 hours per run, about 21 GPU-hours. Kaggle's free GPU quota is about 30 hours per week, so the bake-off fits in roughly one to two weeks of quota. If 50M models turn out slower than estimated, cut to **0.5B tokens per run** (about half the time) and compare curves at equal tokens.
-
-### Metrics
-
-- Validation bits-per-byte overall and **per source**, at the same token counts.
-- Training speed (tok/s) on Kaggle T4 **and** on an Offstage Mac (MPS), including the plain-PyTorch Mamba-2 path on MPS.
-- Peak memory.
-- Small task checks: the locked arithmetic eval, and a simple copy/recall probe (for example, repeat a short random string or key-value pairs from the prompt), since recall is where state-space models are known to lag.
-- Stability: skipped steps, gradient-norm spikes, non-finite losses.
-
-### Decision rule (proposed)
-
-1. Drop any candidate that is more than **2× slower** than B on the machine that will train 0.5 (Offstage MPS), unless it is clearly better on quality.
-2. Among the rest, pick the lowest validation bits-per-byte at equal tokens. If two are within about **0.005 bits-per-byte**, pick the simpler and faster one, which favors Llama-style.
-3. Check per-source bits-per-byte and the recall probe so a win on average does not hide a recall weakness.
-4. Weston and Jaron make the final call.
-
-### How it runs on Kaggle
-
-- Add the new model code behind a config field such as `"arch": "llama" | "mamba2" | "hybrid"`, defaulting to the current block so 0.4 is unaffected.
-- Use the universal notebook with a custom preset, or a small bake-off notebook, with HF upload to a separate repo (for example `Centauri-Bloom/Bloom-bakeoff`) so nothing writes to the 0.4 repo.
-- Mamba-2 on Kaggle: try `mamba-ssm` with its Triton kernels; if installation fails, use the plain-PyTorch path and record that speed separately.
-
-### Timeline (proposed)
-
-| When | What |
-|---|---|
-| Now until 0.4 finishes | Review this document. 0.4 keeps training untouched. |
-| After 0.4 | Fine-tune 0.4 on Jaron's data. In parallel, write the new model code and tests on a branch. |
-| Then | Speed tests on Kaggle and Offstage, then the four bake-off runs. |
-| After the bake-off | Decide, then train 0.5. |
+The earlier bake-off plan is kept, **not planned**, in the [appendix](#appendix-earlier-bake-off-plan-not-planned) as a reference for a possible later experiment.
 
 ## 9. Compatibility
 
@@ -329,7 +294,7 @@ At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e
 
 ### Plan
 
-- **Keep 0.4 loadable forever.** Do not change `bloom/pretrain/model.py` or `bloom/model.py` behavior. Add new files, for example `bloom/pretrain/model_llama.py` (and later `model_mamba2.py`), and pick the model from an `"arch"` field in the config. A missing `arch` means the current block.
+- **Keep 0.4 loadable forever.** Do not change `bloom/pretrain/model.py` or `bloom/model.py` behavior. Add new files, for example `bloom/pretrain/model_llama.py` (and `model_mamba2.py` only if a later experiment needs it), and pick the model from an `"arch"` field in the config. A missing `arch` means the current block.
 - **Checkpoint format:** keep `model.safetensors`, `optimizer.pt`, `rng.pt`, `state.json`. Record `arch` in the config and in `state.json` settings so a resume cannot load the wrong architecture.
 - **HF layout:** same file names; new repo for 0.5 (for example `Bloom-Text-0.5`). For a Llama-style 0.5, also export a standard `LlamaForCausalLM` version so llama.cpp, transformers, and other tools can load it. Name note: an older removed `Bloom-Chat-0.5` was a 98M instruction-tuned 0.3 model (see `docs/hardware.md`), so pick 0.5 repo names carefully.
 - **Chat and inference:** fine-tuning and chat code must load models through the architecture switch. The browser chat keeps serving 0.4 until the JS engines get RoPE, RMSNorm, SwiGLU, and GQA. Until then, 0.5 chat can run server-side or through llama.cpp.
@@ -342,24 +307,24 @@ At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e
 
 1. **Finish 0.4** pretraining (4B tokens). No architecture changes during the run.
 2. **Fine-tune 0.4** on Jaron's new data.
-3. **Bake-off** at about 50M: current vs Llama-style vs Mamba-2 vs hybrid.
-4. **Bloom 0.5**: the winning architecture at about 355M parameters (width 1,024), 16k tokenizer, context 2,048 if the speed test allows.
-5. **Beyond**: 1B when GPUs/compute or more contributors are available; revisit tokenizer size and long context at that point; consider Muon as a separate experiment.
+3. **Speed and sanity check** of the 355M Llama-style model, taking a few hours ([Section 8](#8-speed-and-sanity-check)): measure real tok/s on an Offstage Mac (MPS) and Kaggle T4, compare context 2,048 vs 1,024 throughput, check that the loss drops normally, and check that checkpoints resume.
+4. **Bloom 0.5**: the Llama-style transformer (355,005,440 parameters, width 1,024, 30 layers), 16k tokenizer (recommended). Pretrain at context 2,048 with RoPE; fall back to 1,024 only if the speed check shows a big slowdown.
+5. **Extend 0.5 context** to 4,096–8,192 after pretraining, with a short long-context phase using RoPE base scaling or YaRN.
+6. **Beyond**: 1B when GPUs/compute or more contributors are available; revisit tokenizer size and long context at that point; consider Muon, or a Mamba-2/attention hybrid, as separate experiments.
 
 ### Decided
 
 - **Bloom 0.5 size:** on 2026-12-31, Weston decided that Bloom 0.5 is the wider model at about 355M parameters (width 1,024), not the smaller 201M model at width 768.
+- **Bloom 0.5 architecture:** on 2026-12-31, Weston chose the Llama-style transformer: RoPE, RMSNorm, SwiGLU, no biases, tied embeddings, and GQA; width 1,024, 30 layers, 16 query / 4 KV heads, head dim 64, ffn 2,816, 355,005,440 parameters. Hybrid and Mamba-2 are not fallbacks for 0.5; they remain possible later experiments.
+- **No bake-off:** on 2026-12-31, Weston decided to skip the bake-off, including all of its candidate runs, and instead run a short speed and sanity check of the 355M Llama-style model. This closes the questions about which architectures to include and the bake-off token budget.
+- **Context:** on 2026-12-31, Weston decided that more context is better. Target 2,048 for 0.5 pretraining (falling back to 1,024 only if the speed check shows a big slowdown), then extend to 4,096–8,192 after pretraining.
 
 ### Open questions for Weston and Jaron
 
-1. Do you agree with Llama-style as the default and the hybrid as the fallback, with the bake-off deciding?
-2. Should the bake-off include pure Mamba-2, or only current vs Llama-style vs hybrid to save quota?
-3. Bake-off budget: 1B tokens per run, or 0.5B to fit in one week of Kaggle quota?
-4. Context for 0.5: 2,048, or stay at 1,024?
-5. Keep the 16k tokenizer for 0.5? (Recommended.)
-6. Is browser chat support required for 0.5 at launch, or can it come later?
-7. Should 0.5 train for 7B tokens (about 20 tokens per parameter), or longer (14B)?
-8. Who builds the new model code, and should it start while 0.4 is still training (on a branch, without touching workflows)?
+1. Keep the 16k tokenizer for 0.5? (Recommended.)
+2. Is browser chat support required for 0.5 at launch, or can it come later?
+3. Should 0.5 train for 7B tokens (about 20 tokens per parameter), or longer (14B)?
+4. Who builds the new model code, and should it start while 0.4 is still training (on a branch, without touching workflows)?
 
 ## 11. Sources
 
@@ -380,3 +345,56 @@ At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e
 - Yang et al., [Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer (muP)](https://arxiv.org/abs/2203.03466)
 - Tao et al., [Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies](https://arxiv.org/abs/2407.13623)
 - Peng et al., [YaRN: Efficient Context Window Extension of Large Language Models](https://arxiv.org/abs/2309.00071)
+
+## Appendix: earlier bake-off plan (not planned)
+
+**Not planned.** Weston decided on 2026-12-31 to use the Llama-style architecture for Bloom 0.5 and skip this bake-off. The earlier plan below is preserved as a reference for a possible later experiment.
+
+Goal: pick the 0.5 architecture with a fair, small, cheap comparison.
+
+#### Experiment matrix
+
+| ID | Model | Parameters | Data | Tokens |
+|---|---|---:|---|---:|
+| A | Current 0.4 block | 49,894,912 | fixed `s5` shards, 16k tokenizer | 1B |
+| B | Llama-style | 49,691,136 | same | 1B |
+| C | Pure Mamba-2 | 49,671,808 | same | 1B |
+| D | Hybrid | 49,583,072 | same | 1B |
+
+Same seed, same batch (65,536 tokens/step), same WSD schedule, same optimizer. Context 1,024 for all four in the bake-off, so context length is not a confound; test 2,048 separately for the winner.
+
+Optional extras, only if time allows: B with context 2,048; B with Muon; a second seed for the top two.
+
+#### Budget
+
+At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e9 / 30,000 / 3,600 = **9.3 hours**; four runs take about **37 T4-hours**. On 2×T4 (estimated 54,000 tok/s) it is about 5.2 hours per run, about 21 GPU-hours. Kaggle's free GPU quota is about 30 hours per week, so the bake-off fits in roughly one to two weeks of quota. If 50M models turn out slower than estimated, cut to **0.5B tokens per run** (about half the time) and compare curves at equal tokens.
+
+#### Metrics
+
+- Validation bits-per-byte overall and **per source**, at the same token counts.
+- Training speed (tok/s) on Kaggle T4 **and** on an Offstage Mac (MPS), including the plain-PyTorch Mamba-2 path on MPS.
+- Peak memory.
+- Small task checks: the locked arithmetic eval, and a simple copy/recall probe (for example, repeat a short random string or key-value pairs from the prompt), since recall is where state-space models are known to lag.
+- Stability: skipped steps, gradient-norm spikes, non-finite losses.
+
+#### Decision rule (proposed)
+
+1. Drop any candidate that is more than **2× slower** than B on the machine that will train 0.5 (Offstage MPS), unless it is clearly better on quality.
+2. Among the rest, pick the lowest validation bits-per-byte at equal tokens. If two are within about **0.005 bits-per-byte**, pick the simpler and faster one, which favors Llama-style.
+3. Check per-source bits-per-byte and the recall probe so a win on average does not hide a recall weakness.
+4. Weston and Jaron make the final call.
+
+#### How it runs on Kaggle
+
+- Add the new model code behind a config field such as `"arch": "llama" | "mamba2" | "hybrid"`, defaulting to the current block so 0.4 is unaffected.
+- Use the universal notebook with a custom preset, or a small bake-off notebook, with HF upload to a separate repo (for example `Centauri-Bloom/Bloom-bakeoff`) so nothing writes to the 0.4 repo.
+- Mamba-2 on Kaggle: try `mamba-ssm` with its Triton kernels; if installation fails, use the plain-PyTorch path and record that speed separately.
+
+#### Timeline (proposed)
+
+| When | What |
+|---|---|
+| Now until 0.4 finishes | Review this document. 0.4 keeps training untouched. |
+| After 0.4 | Fine-tune 0.4 on Jaron's data. In parallel, write the new model code and tests on a branch. |
+| Then | Speed tests on Kaggle and Offstage, then the four bake-off runs. |
+| After the bake-off | Decide, then train 0.5. |
