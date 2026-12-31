@@ -1,12 +1,12 @@
 # Live Training Telemetry
 
-Centauri Bloom publishes live training progress to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) via the `training-telemetry` branch of `Centauri-Bloom/centauri-bloom`.
+Centauri Bloom publishes live training progress as `status.json` on the `training-telemetry` branch of `Centauri-Bloom/centauri-bloom`.
 
 ## How it works
 
 1. During training, `bloom.pretrain.train` (or Cell 3 of [`notebooks/train.ipynb`](../notebooks/train.ipynb)) enables the telemetry emitter (`bloom/pretrain/telemetry.py`) when `--telemetry` is passed.
 2. When `--telemetry-github-repo Centauri-Bloom/centauri-bloom` is set and `BLOOM_TELEMETRY_GITHUB_TOKEN` (a GitHub PAT with `Contents: write`) is present in the environment, the trainer pushes updated `status.json` heartbeats and checkpoint events to the `training-telemetry` branch roughly every 30 seconds.
-3. The live monitor page at [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/) polls `status.json` every 2 minutes and updates its freshness badge every 30 seconds.
+3. Any client can read `status.json` from the branch to render current training state (the former monitor page was retired in December 2026).
 
 ## CLI flags
 

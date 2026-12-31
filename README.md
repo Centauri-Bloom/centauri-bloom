@@ -2,13 +2,13 @@
 
 **One model. Many contributors. Built from scratch.**
 
-An independent, open-source experiment in training small language models from random initialization on volunteer compute. Original project code and documentation are licensed under [Apache License 2.0](LICENSE). Not affiliated with BigScience BLOOM.
+An independent, open-source experiment in training small language models from random initialization on volunteer compute, created and maintained by [Weston Rosch](https://westonrosch.com/) with community contributors. Original project code and documentation are licensed under [Apache License 2.0](LICENSE). Not affiliated with BigScience BLOOM.
 
-[Try Bloom Hub](https://chat.westonrosch.com/) · [Live Training Monitor](https://westonrosch.com/projects/centauri-bloom/training/) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
+[Try Bloom Hub](https://chat.westonrosch.com/) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
 
 ## Current status & models
 
-Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 10**, at **step 39,724** (**2,603,352,064** cumulative token exposures, held-out **0.907195** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e). The target is provisional and subject to evaluation and available compute. Check the [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) for recorded telemetry.
+Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 10**, at **step 39,724** (**2,603,352,064** cumulative token exposures, held-out **0.907195** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e). The target is provisional and subject to evaluation and available compute. Recorded session telemetry lives in each session's `training-summary.json` on Hugging Face.
 
 | Generation | Base model | Instruction-tuned variant |
 |---|---|---|
@@ -28,9 +28,9 @@ Open the universal Kaggle training notebook [`notebooks/train.ipynb`](notebooks/
 - Duration (`TRAIN_HOURS`, `HARD_STOP_HOURS`, `TARGET_STEP`)
 - Shard dataset & exact cursor-resume vs `--allow-data-switch` policy
 - Tokens (`HF_TOKEN`, optional `BLOOM_TELEMETRY_GITHUB_TOKEN`) with masked interactive inputs + Kaggle Secrets fallback (never hangs in Save & Run All Commit mode)
-- Explicit run authorization gate, live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/), and PR-only Hugging Face upload (`create_pr=True`).
+- Explicit run authorization gate, live telemetry pushes to the `training-telemetry` branch (see [docs/telemetry.md](docs/telemetry.md)), and PR-only Hugging Face upload (`create_pr=True`).
 
-Coordinate with the maintainer and check the [live training monitor](https://westonrosch.com/projects/centauri-bloom/training/) before starting or resuming an active 0.4 session.
+Coordinate with the maintainer before starting or resuming an active 0.4 session.
 
 See the [training session guide](docs/session-guide.md) for supported presets, local hardware, checkpoint selection, and submission requirements.
 
@@ -55,6 +55,6 @@ python -m bloom.smoke
 - [`docs/architecture.md`](docs/architecture.md) — model configs (`configs/`), unified `bloom/` + `bloom/pretrain/` layout, and browser parity.
 - [`docs/training.md`](docs/training.md) — universal `notebooks/train.ipynb` workflow, cursor-resume vs `--allow-data-switch`, and local CLI training / `build_data --mix s5` caveats.
 - [`docs/datasets.md`](docs/datasets.md) — `s4`/`s5`/`s6` corpus mixtures and datasets hosted on Hugging Face.
-- [`docs/telemetry.md`](docs/telemetry.md) — live training monitor and `training-telemetry` branch contract.
+- [`docs/telemetry.md`](docs/telemetry.md) — `training-telemetry` branch contract and heartbeat format.
 - [`web/`](web/) — Bloom Hub browser chat app and JS/WASM inference engine.
 - [`AGENTS.md`](AGENTS.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`GOVERNANCE.md`](GOVERNANCE.md) · [`DESIGN.md`](DESIGN.md)
