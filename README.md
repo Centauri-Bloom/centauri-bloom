@@ -53,7 +53,7 @@ python -m bloom.smoke
 ## Documentation & repository layout
 
 - [`docs/architecture.md`](docs/architecture.md) — model configs (`configs/`), unified `bloom/` + `bloom/pretrain/` layout, and browser parity.
-- [`docs/architecture/bloom-0.5-and-beyond.md`](docs/architecture/bloom-0.5-and-beyond.md) — proposal for the Bloom 0.5+ architecture (for review).
+- [`docs/architecture/bloom-0.5-and-beyond.md`](docs/architecture/bloom-0.5-and-beyond.md) — design and roadmap for the wider Bloom 0.5 (about 355M parameters) and later models.
 - [`docs/training.md`](docs/training.md) — universal `notebooks/train.ipynb` workflow, cursor-resume vs `--allow-data-switch`, and local CLI training / `build_data --mix s5` caveats.
 - [`docs/datasets.md`](docs/datasets.md) — `s4`/`s5`/`s6` corpus mixtures and datasets hosted on Hugging Face.
 - [`docs/telemetry.md`](docs/telemetry.md) — live training monitor and `training-telemetry` branch contract.

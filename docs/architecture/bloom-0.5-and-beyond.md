@@ -1,13 +1,13 @@
 # Bloom 0.5 and beyond: architecture design
 
-Status: **proposal for review, not decided.** Written for Weston and Jaron to mark up. Nothing here changes the live Bloom 0.4 training run.
+Status: **Bloom 0.5 size decided by Weston on 2026-12-31:** the wider model at about 355M parameters (width 1,024). The winning architecture will be chosen by the bake-off. Other open questions are listed in [Section 10](#10-roadmap-and-open-questions). Nothing here changes the live Bloom 0.4 training run.
 
 ## Summary
 
 - **Bloom 0.4 finishes as planned.** It is a GPT-2-style transformer, and it is training normally. Nothing in this document touches it.
 - **Jaron is right that the GPT-2 design is dated.** The usual replacement today is the Llama-style transformer: rotary position embeddings (RoPE), RMSNorm, a SwiGLU feed-forward layer, no biases, and grouped-query attention (GQA). Recent small models such as SmolLM2 (135M and 360M) use exactly this block.
 - **Mamba-2 is a real option, but it is not a clear upgrade at our size.** Pure state-space models match transformers on many tasks but lag on copying and recall. The strongest published hybrids are mostly Mamba layers with a few attention layers. Mamba-2's fast kernels are written in Triton for NVIDIA GPUs, so on the Offstage Macs (Apple MPS) it would run a plain-PyTorch path whose speed we have not measured.
-- **Recommendation:** make **Llama-style the default for Bloom 0.5** (about 200M parameters, same 16k tokenizer, context 2,048), keep a **Mamba-2/attention hybrid as the fallback**, and decide between them with a **small bake-off at about 50M parameters on Kaggle** after 0.4 finishes and is fine-tuned on Jaron's data.
+- **Recommendation:** make **Llama-style the default for Bloom 0.5** (about 355M parameters at width 1,024, same 16k tokenizer, context 2,048), keep a **Mamba-2/attention hybrid as the fallback**, and decide between them with a **small bake-off at about 50M parameters on Kaggle** after 0.4 finishes and is fine-tuned on Jaron's data.
 - **Do not change the tokenizer for 0.5.** Changing it means rebuilding every shard and breaks comparisons with 0.4 and the browser chat.
 - All speeds, times, and costs below are **estimates** unless marked as measured. No benchmark scores are claimed for any architecture; that is what the bake-off is for.
 
@@ -130,23 +130,25 @@ Parameter formulas used:
 
 The four are within 0.7% of each other.
 
-#### Bloom 0.5 (about 200M)
+#### Bloom 0.5 (about 355M, width 1,024)
 
 | Architecture | Shape | Parameters |
 |---|---|---:|
-| 0.4 today | width 768, 26 layers, 12 heads | 197,655,552 |
-| **Llama-style (proposed 0.5)** | width 768, **30 layers**, 12 query / **4 KV** heads, head dim 64, SwiGLU ffn 2,048, RoPE, context 2,048 | **201,373,440** |
-| Hybrid (fallback) | width 768, 21 M + 4 \* + 21 -, ffn 2,048 | 197,056,488 |
+| 0.4 today (for comparison) | width 768, 26 layers, 12 heads | 197,655,552 |
+| **Llama-style (proposed 0.5)** | **width 1,024**, **30 layers**, 16 query / **4 KV** heads, head dim 64, SwiGLU ffn 2,816, RoPE, context 2,048 | **355,005,440** |
+| Hybrid (fallback) | width 1,024, 21 M + 4 \* + 21 -, ffn 2,816 | 347,577,568 |
+
+On 2026-12-31, Weston decided that Bloom 0.5 will be this wider model, about 350M parameters, instead of the smaller width-768 alternative. The Llama-style config splits the 1,024 width into 16 query heads × 64 dimensions. Both 0.5 parameter counts were rechecked on 2026-12-31 by instantiating the modules in PyTorch on CPU.
+
+#### Smaller alternative (about 200M, width 768; not selected for 0.5)
+
+| Architecture | Shape | Parameters |
+|---|---|---:|
+| Llama-style | width 768, 30 layers, 12 query / 4 KV heads, head dim 64, SwiGLU ffn 2,048, RoPE, context 2,048 | 201,373,440 |
+| Hybrid | width 768, 21 M + 4 \* + 21 -, ffn 2,048 | 197,056,488 |
 | Pure Mamba-2 | width 768, 50 layers | 200,849,680 |
 
-Why 30 layers: with GQA, no biases, and no position table, a Llama-style block is smaller than a 0.4 block, so matching 0.4's parameter count at width 768 takes more layers. Keeping width 768 keeps head dim 64 and makes speed comparisons with 0.4 fair.
-
-#### About 350M
-
-| Architecture | Shape | Parameters |
-|---|---|---:|
-| Llama-style | width 1,024, 30 layers, 16 query / 4 KV heads, head dim 64, ffn 2,816 | 355,005,440 |
-| Hybrid | width 1,024, 21 M + 4 \* + 21 -, ffn 2,816 | 347,577,568 |
+Why this alternative had 30 layers: with GQA, no biases, and no position table, a Llama-style block is smaller than a 0.4 block, so matching 0.4's parameter count at width 768 takes more layers.
 
 #### About 1B
 
@@ -163,11 +165,11 @@ Current: 16,384-token byte-level BPE with digit merges removed, so numbers are a
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Keep 16k (recommended for 0.5)** | Shards can be reused; results comparable with 0.3 and 0.4; browser and GGUF paths keep working; embedding is 12.6M parameters at width 768 | Slightly less efficient per token than a larger vocabulary; 16k is small for a 1B model |
+| **Keep 16k (recommended for 0.5)** | Shards can be reused; results comparable with 0.3 and 0.4; browser and GGUF paths keep working; embedding is 16.8M parameters at width 1,024 (16,384 × 1,024 = 16,777,216) | Slightly less efficient per token than a larger vocabulary; 16k is small for a 1B model |
 | 32k | Fewer tokens per byte, so more text per step | Rebuild all shards; new embedding; 0.4 comparisons need bits-per-byte, not loss |
-| 49k (SmolLM2 uses 49,152) | Common for small modern models | Same migration costs, bigger embedding (about 38M at width 768) |
+| 49k (SmolLM2 uses 49,152) | Common for small modern models | Same migration costs, bigger embedding (about 50.3M at width 1,024: 49,152 × 1,024 = 50,331,648) |
 
-[Scaling laws with vocabulary](https://arxiv.org/abs/2407.13623) found larger models benefit from larger vocabularies. At about 200M the gain is likely modest compared with the migration cost. **Proposal:** keep 16k and the digit rule for 0.5; revisit at 1B, where a 32k–49k vocabulary can be tested as its own small experiment. Keep bits-per-byte as the main comparison metric, since it does not depend on vocabulary size.
+[Scaling laws with vocabulary](https://arxiv.org/abs/2407.13623) found larger models benefit from larger vocabularies. At about 355M the gain is likely modest compared with the migration cost. **Proposal:** keep 16k and the digit rule for 0.5; revisit at 1B, where a 32k–49k vocabulary can be tested as its own small experiment. Keep bits-per-byte as the main comparison metric, since it does not depend on vocabulary size.
 
 ## 4. Context length and position encoding
 
@@ -176,7 +178,7 @@ Current: 16,384-token byte-level BPE with digit merges removed, so numbers are a
 
 Plan:
 
-1. **0.5: train at context 2,048 with RoPE.** Cost: attention is a minority of compute at width 768, so the slowdown should be small, but it must be measured in the speed test. Memory grows with sequence length, so the micro-batch may need to drop from 2 to 1 on MPS with more gradient accumulation, keeping 65,536 tokens per step.
+1. **0.5: train at context 2,048 with RoPE.** Cost: attention is a minority of compute at width 1,024, so the slowdown should be small, but it must be measured in the speed test. Memory grows with sequence length, so the micro-batch may need to drop from 2 to 1 on MPS with more gradient accumulation, keeping 65,536 tokens per step.
 2. **Fallback: context 1,024** if 2,048 costs more than about 15% throughput (threshold for discussion).
 3. **Later: extend to 4,096 or 8,192** with a short continued-training phase at the end of a run (during or after the LR decay), and evaluate on long documents. Only do this if there is a use for long inputs (for example long instruction data).
 
@@ -205,7 +207,7 @@ This is not a data plan. These are the places where architecture choices and dat
 - **Per-source validation matters.** If Mamba-2 or the hybrid is weaker at recall, it may show up on sources that depend on repeating earlier text. Report bits-per-byte per source, not just the average.
 - **Arithmetic uses single-digit tokens.** Keep that rule in any tokenizer change, because the arithmetic data and locked eval depend on it.
 - **Decay-phase data.** With WSD, the decay phase is a good place to raise the share of high-quality data (as SmolLM2 does with staged mixtures). This is independent of architecture but should be decided before 0.5 starts.
-- **Corpus size.** The telemetry reports about 2.98B corpus tokens. A 0.5 run of 4B tokens sees the corpus a bit more than once; longer runs repeat data more. Repetition is a data question, but it affects how many tokens are worth spending.
+- **Corpus size.** The telemetry reports about 2.98B corpus tokens. A 0.5 run of 7B tokens sees the corpus about 7 / 2.98 = 2.35 times, and 14B tokens about 14 / 2.98 = 4.70 times; longer runs repeat data more. Repetition is a data question, but it affects how many tokens are worth spending.
 - **Jaron's instruction data** (cleaned v2, 99,971 rows) is for fine-tuning after pretraining, not for choosing the architecture.
 
 ## 7. Compute plan
@@ -223,8 +225,8 @@ Measured speeds for the 0.4 model (197.7M):
 | Size | Parameters | Est. Offstage tok/s | Est. 1×T4 tok/s | Est. 2×T4 tok/s |
 |---|---:|---:|---:|---:|
 | Bake-off | about 50M | about 22,000 | about 30,000 | about 54,000 |
-| 0.5 | 201.4M | about 5,450 | about 7,500 | about 13,300 |
-| 350M | 355.0M | about 3,090 | about 4,250 | about 7,520 |
+| Smaller alternative (200M, not selected) | 201.4M | about 5,450 | about 7,500 | about 13,300 |
+| **0.5** | **355.0M** | about 3,090 | about 4,250 | about 7,520 |
 | 1B | 1,071.7M | about 1,020 | about 1,410 | about 2,490 |
 
 Full runs on Offstage, at $1.10/hour list price (covered by the open-source credits):
@@ -232,19 +234,26 @@ Full runs on Offstage, at $1.10/hour list price (covered by the open-source cred
 | Run | Tokens | Est. tok/s | Hours | Days | Est. cost |
 |---|---:|---:|---:|---:|---:|
 | 0.4 (for comparison) | 4B | 5,550 measured | 200 | 8.3 | $220 |
-| 0.5, same budget as 0.4 | 4B | 5,450 | 204 | 8.5 | $224 |
-| 0.5, longer | 8B | 5,450 | 408 | 17.0 | $449 |
-| 350M, 20 tokens/param | 7B | 3,090 | 629 | 26.2 | $692 |
-| 350M, longer | 14B | 3,090 | 1,258 | 52.4 | $1,384 |
+| **0.5, 20 tokens/param** | 7B | 3,090 | 629 | 26.2 | $692 |
+| **0.5, longer** | 14B | 3,090 | 1,258 | 52.4 | $1,384 |
 | 1B, 20 tokens/param | 20B | 1,020 | 5,427 | 226 | $5,970 |
 | 1B, longer | 40B | 1,020 | 10,855 | 452 | $11,940 |
+| Smaller alternative (200M, not selected), same budget as 0.4 | 4B | 5,450 | 204 | 8.5 | $224 |
+| Smaller alternative (200M, not selected), longer | 8B | 5,450 | 408 | 17.0 | $449 |
 
-Math check for 0.5 at 4B: 4,000,000,000 / 5,450 / 3,600 = 204 hours; 204 × $1.10 = $224.
+Math check for 0.5 (estimates):
+
+- Tokens: 20 × 355,005,440 = 7,100,108,800, rounded to about 7B.
+- Speed: 5,550 × 197.7M / 355.0M = about 3,090 tok/s.
+- 7B: 7,000,000,000 / 3,090 / 3,600 = about 629 hours; 629 / 24 = 26.2 days; 629 × $1.10 = about $692.
+- 14B: 14,000,000,000 / 3,090 / 3,600 = about 1,258 hours; 1,258 / 24 = 52.4 days; 1,258 × $1.10 = about $1,384.
+
+These estimates use the Llama-style parameter count and the existing estimate method. The run will also need enough memory for the larger model on its training machine; check peak memory in the speed test.
 
 What this means:
 
-- **0.5 at about 200M fits the current setup**: roughly the same time as 0.4 on Offstage.
-- **350M is possible but slow** on Offstage alone (about a month or more).
+- **0.5 at about 355M is possible but slow** on Offstage alone: an estimated 26.2 days for 7B tokens, or 52.4 days for 14B, not counting interruptions between sessions.
+- **The smaller width-768 alternative (about 200M)** would take roughly the same time as 0.4 on Offstage at 4B tokens, but it was not selected for 0.5.
 - **1B needs GPUs.** On Offstage it would take most of a year for a 20-token-per-parameter run. This supports keeping 1B deferred until GPU grants come through. Modern GPUs would be much faster than these estimates, which are scaled from a Mac and T4s.
 
 Where things run:
@@ -334,8 +343,12 @@ At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e
 1. **Finish 0.4** pretraining (4B tokens). No architecture changes during the run.
 2. **Fine-tune 0.4** on Jaron's new data.
 3. **Bake-off** at about 50M: current vs Llama-style vs Mamba-2 vs hybrid.
-4. **Bloom 0.5**: the winning architecture at about 200M, 16k tokenizer, context 2,048 if the speed test allows.
-5. **Beyond**: about 350M if compute allows; 1B when GPUs are available; revisit tokenizer size and long context at that point; consider Muon as a separate experiment.
+4. **Bloom 0.5**: the winning architecture at about 355M parameters (width 1,024), 16k tokenizer, context 2,048 if the speed test allows.
+5. **Beyond**: 1B when GPUs/compute or more contributors are available; revisit tokenizer size and long context at that point; consider Muon as a separate experiment.
+
+### Decided
+
+- **Bloom 0.5 size:** on 2026-12-31, Weston decided that Bloom 0.5 is the wider model at about 355M parameters (width 1,024), not the smaller 201M model at width 768.
 
 ### Open questions for Weston and Jaron
 
@@ -345,7 +358,7 @@ At an estimated 30,000 tok/s on one T4 for a 50M model, 1B tokens takes about 1e
 4. Context for 0.5: 2,048, or stay at 1,024?
 5. Keep the 16k tokenizer for 0.5? (Recommended.)
 6. Is browser chat support required for 0.5 at launch, or can it come later?
-7. Should 0.5 train for 4B tokens like 0.4, or longer?
+7. Should 0.5 train for 7B tokens (about 20 tokens per parameter), or longer (14B)?
 8. Who builds the new model code, and should it start while 0.4 is still training (on a branch, without touching workflows)?
 
 ## 11. Sources
