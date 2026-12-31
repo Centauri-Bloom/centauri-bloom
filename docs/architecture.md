@@ -28,4 +28,4 @@ All canonical architecture JSON files live in [`configs/`](../configs/):
 
 ## Future architecture
 
-The design for Bloom 0.5 (about 355M parameters, width 1,024) and later models (architecture options, configs, tokenizer, context, recipe, compute, and a bake-off plan) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
+The design for Bloom 0.5 (about 355M parameters, width 1,024) and later models (architecture options, configs, tokenizer, context, recipe, compute, and the speed and sanity check) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
