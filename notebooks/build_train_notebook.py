@@ -34,7 +34,7 @@ One universal Kaggle notebook for training **any Centauri Bloom Text model** (`0
 
 **Contributor runs:** Set `AUTHORIZE_RUN` after reviewing the configuration. Checkpoints stay in the run output when publishing is off. Use your own credentials in Kaggle Secrets or environment variables only if you opt into publishing or live telemetry. Never put tokens in cells or commits.
 
-**Hardware, Kaggle & Colab settings:** Chip-agnostic — auto-detects CUDA/ROCm GPUs, MPS, or CPU and scales gradient accumulation to preserve the global batch size. On **Kaggle**, use Internet **On**, Persistence **Off**, and any GPU accelerator (e.g. **GPU T4 x2** or **P100**). On **Google Colab**, checkpoints persist to Google Drive (`COLAB_DRIVE_DIR`) when mounted, and setting `HF_BACKUP_EVERY_MIN` periodically backs up checkpoints to a Hugging Face PR during training. Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `InterstellarNerd8760/centauri-bloom` for live monitor pings).
+**Hardware, Kaggle & Colab settings:** Chip-agnostic — auto-detects CUDA/ROCm GPUs, MPS, or CPU and scales gradient accumulation to preserve the global batch size. On **Kaggle**, use Internet **On**, Persistence **Off**, and any GPU accelerator (e.g. **GPU T4 x2** or **P100**). On **Google Colab**, checkpoints persist to Google Drive (`COLAB_DRIVE_DIR`) when mounted, and setting `HF_BACKUP_EVERY_MIN` periodically backs up checkpoints to a Hugging Face PR during training. Input: attach a Bloom shard dataset (e.g. `westonrosch/bloom-100m-shards-s5` or your own shard dataset built by ``python -m bloom.pretrain.build_data``), or set `SHARD_DATASET` in Cell 1 to a Hugging Face dataset id to download it instead · Secrets: `HF_TOKEN` (write token for the target HF repo) and optionally `BLOOM_TELEMETRY_GITHUB_TOKEN` (GitHub PAT with `Contents: write` on `Centauri-Bloom/centauri-bloom` for live monitor pings).
 """
 
 SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explicit Authorization.
@@ -52,7 +52,7 @@ PARENT_STEP = None             # None = newest step in that session (or set e.g.
 PARENT_REVISION = ""           # HF revision to resume from: "" = main, or an unmerged PR such as "refs/pr/4"
 REPO_REF = "{REF}"
 REPO_SHA = "{SHA}"
-CODE_REPO = "https://github.com/InterstellarNerd8760/centauri-bloom.git"  # where the pinned training code is fetched
+CODE_REPO = "https://github.com/Centauri-Bloom/centauri-bloom.git"  # where the pinned training code is fetched
 
 # ---- 2. Training Budget & Hyperparameters (blank/0 = preset or checkpoint defaults) ----
 TARGET_STEP = 0           # stop at this global step (e.g. 30,518 = 2.0B exposures on 0.4); 0 = time-budget only
@@ -87,7 +87,7 @@ TELEMETRY = False
 TELEMETRY_SITE_URL = "https://westonrosch.com/projects/centauri-bloom/training/"
 TELEMETRY_MODEL = ""           # blank = preset default ("bloom-text-0.4" or "bloom-text-0.3")
 TELEMETRY_LINEAGE = ""         # blank = preset default
-TELEMETRY_GITHUB_REPO = "InterstellarNerd8760/centauri-bloom"
+TELEMETRY_GITHUB_REPO = "Centauri-Bloom/centauri-bloom"
 TELEMETRY_PUSH_EVERY_S = 30    # heartbeat commits to the training-telemetry branch at most this often;
                                # checkpoints, validation and failures still push immediately
 PUBLISH_AS_HF_PR = False        # open a Hugging Face PR (create_pr=True) when finished; never writes directly to main
