@@ -25,3 +25,7 @@ All canonical architecture JSON files live in [`configs/`](../configs/):
 1. **Exact resumable checkpoints:** each saved checkpoint stores `model.safetensors`, `optimizer.pt`, `rng.pt`, and `state.json` with SHA-256 digests for weights, optimizer, RNG, config, tokenizer, and shard manifest.
 2. **Pull-request-only publication:** candidate checkpoints are uploaded to Hugging Face strictly via pull requests (`create_pr=True`) and never overwrite `main` directly.
 3. **Browser parity:** checkpoints exported via `bloom.pretrain.export` are checked for exact parameter count, hashes, and browser head/width constraints (`browser_problems(cfg)`).
+
+## Future architecture
+
+The design for Bloom 0.5 (about 355M parameters, width 1,024) and later models (architecture options, configs, tokenizer, context, recipe, compute, and a bake-off plan) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
