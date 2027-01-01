@@ -21,7 +21,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .model import Bloom, init_weights, load_config, browser_problems, param_count
+from .model import init_model, load_config, browser_problems, param_count, tie_weights
 from .data import MixtureLoader, val_windows
 from .schedule import lr_at, can_extend, decay_start_step
 from .integrity import sha256_file
@@ -149,7 +149,7 @@ def load_checkpoint(d, model, opt, scaler, device, rank=0, world=1):
     if sha256_file(Path(d) / "optimizer.pt") != state["optimizer_sha256"]:
         raise RuntimeError("checkpoint optimizer hash mismatch")
     model.load_state_dict(load_file(str(Path(d) / "model.safetensors")), strict=True)
-    model.head.weight = model.tokens.weight            # keep the tie after loading
+    tie_weights(model)                                 # keep the tie after loading
     o = torch.load(Path(d) / "optimizer.pt", map_location="cpu", weights_only=False)
     if o["step"] != state["step"]:
         raise RuntimeError("optimizer step mismatch")
@@ -235,7 +235,7 @@ def main(argv=None):
                 "weight_decay": a.weight_decay, "total_steps": total_steps}
 
     torch.manual_seed(a.seed)
-    model = init_weights(Bloom(cfg), a.seed).to(device)
+    model = init_model(cfg, a.seed).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     if n_params != param_count(cfg):
         raise SystemExit(f"parameter count {n_params} != browser formula {param_count(cfg)}")

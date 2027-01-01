@@ -42,7 +42,7 @@ SESSION_CELL_1 = f'''# Cell 1 — Setup, Tokens, Dataset/Resume Policy & Explici
 import os
 
 # ---- 1. Model & Session Target ----
-MODEL_PRESET = "0.4"           # "0.4" (197.7M Text 0.4), "0.3" (98.4M Text 0.3), or "custom"
+MODEL_PRESET = "0.4"           # "0.4" (197.7M Text 0.4), "0.3" (98.4M Text 0.3), "0.5" (355M Llama-style), or "custom"
 START_MODE = "resume_hf_latest"  # "resume_hf_latest" | "resume_hf_specific" | "from_scratch"
 
 HF_REPO = ""                   # blank = preset default ("Centauri-Bloom/Bloom-Text-0.4" for 0.4, "Centauri-Bloom/Bloom-Text-0.3" for 0.3)
@@ -143,6 +143,16 @@ MODEL_PRESETS = {{
         "grad_accum": 8,
         "telemetry_model": "bloom-text-0.3",
         "telemetry_lineage": "bloom03-text-from-scratch",
+    }},
+    "0.5": {{
+        "hf_repo": "Centauri-Bloom/Bloom-Text-0.5",
+        "config_path": "configs/bloom-0.5-355m.json",
+        "expected_parameters": 355_005_440,
+        "total_tokens": 7_000_000_000,
+        "micro_batch": 1,
+        "grad_accum": 16,
+        "telemetry_model": "bloom-text-0.5",
+        "telemetry_lineage": "bloom05-text-from-scratch",
     }},
     "custom": {{
         "hf_repo": "Centauri-Bloom/Bloom-Text-0.4",
@@ -327,7 +337,7 @@ if not _is_batch_commit:
         _hf_present = bool(get_secret("HF_TOKEN"))
         _tel_present = bool(get_secret("BLOOM_TELEMETRY_GITHUB_TOKEN", fallback_labels=("bloom-training-metrics", "bloom-trading-metrics")))
         _SESSION_WIDGETS = {{
-            "model_preset": widgets.Dropdown(options=[("Bloom Text 0.4 (200M)", "0.4"), ("Bloom Text 0.3 (100M)", "0.3"), ("Custom", "custom")], value=MODEL_PRESET, description="Model preset:", style=_style, layout=_layout),
+            "model_preset": widgets.Dropdown(options=[("Bloom Text 0.4 (200M)", "0.4"), ("Bloom Text 0.3 (100M)", "0.3"), ("Bloom Text 0.5 (355M Llama)", "0.5"), ("Custom", "custom")], value=MODEL_PRESET, description="Model preset:", style=_style, layout=_layout),
             "start_mode": widgets.Dropdown(options=[("Auto-resume latest HF checkpoint", "resume_hf_latest"), ("Resume specific HF session/step", "resume_hf_specific"), ("Start Session 1 from scratch", "from_scratch")], value=START_MODE, description="Session mode:", style=_style, layout=_layout),
             "hf_repo": widgets.Text(value=HF_REPO, placeholder="Leave blank for preset HF repo", description="HF repo:", style=_style, layout=_layout),
             "config_path": widgets.Text(value=CONFIG_PATH, placeholder="Leave blank for preset config", description="Config path:", style=_style, layout=_layout),

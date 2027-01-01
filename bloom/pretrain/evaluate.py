@@ -17,7 +17,7 @@ from pathlib import Path
 
 import torch
 
-from .model import Bloom, load_config
+from .model import build_model, load_config, tie_weights
 from .data import val_windows
 from .arithmetic import LOCKED_EVAL
 from .train import find_latest, evaluate
@@ -108,9 +108,9 @@ def run(checkpoint, config, tokenizer, data, out, windows=256, device=None, lock
             raise SystemExit("no checkpoint found at " + str(checkpoint))
     state = json.loads((ck / "state.json").read_text())
     cfg = load_config(config)
-    model = Bloom(cfg)
+    model = build_model(cfg)
     model.load_state_dict(load_file(str(ck / "model.safetensors")), strict=True)
-    model.head.weight = model.tokens.weight
+    tie_weights(model)
     model.to(device).eval()
     tok = Tokenizer.from_file(str(tokenizer))
     rep = {"checkpoint": str(ck), "step": state["step"], "tokens_seen": state["tokens_seen"],
