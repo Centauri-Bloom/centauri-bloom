@@ -28,4 +28,4 @@ All canonical architecture JSON files live in [`configs/`](../configs/):
 
 ## Future architecture
 
-The design for Bloom 0.5 (a Llama-style model with 355,005,440 parameters, 30 layers, width 1,024, and 2,048-token context) and later models (configs, tokenizer, context extension, recipe, compute, and the speed and sanity check) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
+The design for Bloom 0.5 (a Llama-style model with 355,005,440 parameters, 30 layers, width 1,024, and 2,048-token context) and later models (configs, tokenizer, context extension, recipe, compute, and the speed and sanity check) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). Bloom 0.4 pretraining and Bloom Chat 0.4 fine-tuning are complete; Bloom 0.5 is next, with its implementation in [PR #120](https://github.com/Centauri-Bloom/centauri-bloom/pull/120) for review.

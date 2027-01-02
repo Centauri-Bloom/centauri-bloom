@@ -8,16 +8,29 @@ An independent, open-source experiment in training small language models from ra
 
 ## Current status & models
 
-Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model, training on an Offstage Mac Studio (Apple MPS). The latest merged public checkpoint is **Session 15**, at **step 51,748** (**3,391,356,928** cumulative token exposures, held-out **0.899850** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/f079c57c6ab5d269529f15f183fbc6a67448f955). The target is provisional and subject to evaluation and available compute. Check the [training telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) for recorded progress.
+Bloom Text 0.4 (**197,655,552 parameters**) finished pretraining on Offstage on January 2, 2027, at **step 61,036** after **4,000,055,296 tokens**, with a final validation score of **0.8192 bits per byte**. The final checkpoint is [Session 19 on Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/discussions/16).
 
-After 0.4 finishes, the next step is to fine-tune it into Bloom Chat 0.4 using [Jaron's instruction dataset](https://huggingface.co/datasets/Centauri-Bloom/Bloom-Text-Instructions). Bloom 0.1 through 0.4 are GPT-2-style models. **Bloom 0.5** will be a Llama-style model with about **355M parameters** (width 1,024), trained with 2,048-token context; a 1B model will follow when compute allows. See the [Bloom 0.5 and beyond roadmap](docs/architecture/bloom-0.5-and-beyond.md).
+**Bloom Chat 0.4** is released as [Hugging Face PR #1](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.4/discussions/1) under Apache-2.0 and is the default model on [Bloom Hub](https://chat.westonrosch.com/); older versions remain selectable. It is a 3,000-step supervised fine-tune of the final Text 0.4 checkpoint (12,191,684 input tokens) on [Jaron's instruction dataset](https://huggingface.co/datasets/Centauri-Bloom/Bloom-Text-Instructions), Dolly-15k, OpenAssistant OASST1 and GSM8K. See [Chat 0.4 SFT](docs/chat-04-sft.md).
+
+| Check | Text 0.4 (parent) | Chat 0.4 |
+|---|---:|---:|
+| Validation loss, same windows (not a scored benchmark; lower is better) | 2.1364 | 1.4153 |
+| Locked eval (210 items): arithmetic exact match (200 questions) | 1% | 66% |
+| Locked eval: expected format rate | 61.4% | 100% |
+| Locked eval: repetition rate (lower is better) | 100% | 0.48% |
+| Harder output pilot (20 prompts) | 2/20 | 1/20 |
+
+The harder output pilot regressed in the reasoning category. Chat 0.4 is still a small model: it makes up facts and writes incorrect code.
+
+**Bloom 0.5 is next.** Its code is in [PR #120](https://github.com/Centauri-Bloom/centauri-bloom/pull/120), which is open for review and not merged. Bloom 0.1 through 0.4 are GPT-2-style models. **Bloom 0.5** will be a Llama-style model with about **355M parameters** (width 1,024), trained with 2,048-token context; a 1B model will follow when compute allows. See the [Bloom 0.5 and beyond roadmap](docs/architecture/bloom-0.5-and-beyond.md).
 
 | Generation | Base model | Instruction-tuned variant |
 |---|---|---|
 | 0.1 | [Text 0.1](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.1) (~14.0M) | Historical experiments |
 | 0.2 | [Text 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.2) (~50M) | [Chat 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.2) |
 | 0.3 | [Text 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/8) (98.4M) | [Chat 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/9) |
-| 0.4 | [Text 0.4, session 15](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/f079c57c6ab5d269529f15f183fbc6a67448f955) (197.7M, step 51,748 / 3.391B exposures) | Planned after base pretraining |
+| 0.4 | [Text 0.4, session 19](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/discussions/16) (197.7M, final step 61,036 / 4,000,055,296 tokens) | [Chat 0.4](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.4/discussions/1) (default on Bloom Hub) |
+| 0.5 | Next: Llama-style, about 355M; [code under review](https://github.com/Centauri-Bloom/centauri-bloom/pull/120) | — |
 
 ## Contribute
 
@@ -32,7 +45,7 @@ Open the universal Kaggle training notebook [`notebooks/train.ipynb`](notebooks/
 - Tokens (`HF_TOKEN`, optional `BLOOM_TELEMETRY_GITHUB_TOKEN`) with masked interactive inputs + Kaggle Secrets fallback (never hangs in Save & Run All Commit mode)
 - Explicit run authorization gate, live telemetry pings to the [training telemetry branch](docs/telemetry.md), and PR-only Hugging Face upload (`create_pr=True`).
 
-Coordinate with the maintainer and check the [training telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) before starting or resuming an active 0.4 session.
+Coordinate with the maintainer and check the [training telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) before starting or resuming a training session.
 
 See the [training session guide](docs/session-guide.md) for supported presets, local hardware, checkpoint selection, and submission requirements.
 
@@ -54,6 +67,7 @@ python -m bloom.smoke
 
 ## Documentation & repository layout
 
+- [`docs/chat-04-sft.md`](docs/chat-04-sft.md) — Bloom Chat 0.4 supervised fine-tuning and evaluation.
 - [`docs/architecture.md`](docs/architecture.md) — model configs (`configs/`), unified `bloom/` + `bloom/pretrain/` layout, and browser parity.
 - [`docs/architecture/bloom-0.5-and-beyond.md`](docs/architecture/bloom-0.5-and-beyond.md) — design and roadmap for the wider Bloom 0.5 (about 355M parameters) and later models.
 - [`docs/training.md`](docs/training.md) — universal `notebooks/train.ipynb` workflow, cursor-resume vs `--allow-data-switch`, and local CLI training / `build_data --mix s5` caveats.

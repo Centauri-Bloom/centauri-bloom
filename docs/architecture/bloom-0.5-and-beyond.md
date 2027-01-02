@@ -1,14 +1,14 @@
 # Bloom 0.5 and beyond: architecture design
 
-Status: **Bloom 0.5 architecture, size, and context plan decided by Weston on 2026-12-31:** a Llama-style transformer at about 355M parameters (width 1,024), with no bake-off. Other open questions are listed in [Section 10](#10-roadmap-and-open-questions). Nothing here changes the live Bloom 0.4 training run.
+Status: **Bloom 0.5 architecture, size, and context plan decided by Weston on 2026-12-31:** a Llama-style transformer at about 355M parameters (width 1,024), with no bake-off. Other open questions are listed in [Section 10](#10-roadmap-and-open-questions). Bloom 0.4 has finished pretraining and Bloom Chat 0.4 has been released; Bloom 0.5 is next. Its implementation is in [PR #120](https://github.com/Centauri-Bloom/centauri-bloom/pull/120) for review.
 
 ## Summary
 
-- **Bloom 0.4 finishes as planned.** It is a GPT-2-style transformer, and it is training normally. Nothing in this document touches it.
+- **Bloom 0.4 finished as planned.** This GPT-2-style transformer completed pretraining at step 61,036 (4,000,055,296 tokens, final validation 0.8192 bits per byte). Nothing in this document changes it.
 - **Jaron is right that the GPT-2 design is dated.** The usual replacement today is the Llama-style transformer: rotary position embeddings (RoPE), RMSNorm, a SwiGLU feed-forward layer, no biases, and grouped-query attention (GQA). Recent small models such as SmolLM2 (135M and 360M) use exactly this block.
 - **Mamba-2 remains background for a possible later experiment.** It is not a clear upgrade at our size. Pure state-space models match transformers on many tasks but lag on copying and recall. The strongest published hybrids are mostly Mamba layers with a few attention layers. Mamba-2's fast kernels are written in Triton for NVIDIA GPUs, so on the Offstage Macs (Apple MPS) it would run a plain-PyTorch path whose speed we have not measured.
 - **Bloom 0.5 is Llama-style:** RoPE, RMSNorm, SwiGLU, no biases, tied embeddings, and GQA; width 1,024, 30 layers, 16 query / 4 KV heads, head dim 64, ffn 2,816, **355,005,440 parameters**. The same 16k tokenizer is recommended. Mamba-2 and Mamba-2/attention hybrids are not the fallback for 0.5.
-- **No bake-off.** After 0.4 finishes and is fine-tuned on Jaron's data, run a **short speed and sanity check of the 355M Llama-style model** (a few hours, not weeks) on an Offstage Mac and Kaggle T4.
+- **No bake-off.** Now that 0.4 has finished pretraining and Chat 0.4 has been fine-tuned, run a **short speed and sanity check of the 355M Llama-style model** (a few hours, not weeks) on an Offstage Mac and Kaggle T4.
 - **Context: more is better.** Pretrain 0.5 at context **2,048 with RoPE**, falling back to 1,024 only if the speed check shows a big slowdown. After pretraining, extend to **4,096–8,192** with a short long-context phase.
 - **Do not change the tokenizer for 0.5.** Changing it means rebuilding every shard and breaks comparisons with 0.4 and the browser chat.
 - All speeds, times, and costs below are **estimates** unless marked as measured. No benchmark scores are claimed for any architecture.
@@ -49,7 +49,9 @@ Specs from [`configs/bloom-0.4-200m.json`](../../configs/bloom-0.4-200m.json) an
 | Precision | fp16 autocast with GradScaler on CUDA; **fp32 on MPS** (autocast is only enabled for CUDA in `train.py`) |
 | Hardware | Offstage Mac Studio (MPS), about 5,400–5,600 tok/s measured; Kaggle 1×T4 about 7,640 tok/s, 2×T4 about 13,500 tok/s measured |
 
-Progress check (training telemetry, Dec 30, 2026, 8:22 PM PT): Session 14 running, step 48,000 validation **0.9145 bits per byte** overall. By source: arithmetic 0.363, finemath 0.712, tinystories 0.734, cosmopedia-v2 0.751, stackexchange 0.933, wikipedia 1.145, youtube-commons 1.176, fineweb-edu 1.184.
+Final checkpoint: pretraining completed at step 61,036 after 4,000,055,296 tokens, with final validation **0.8192 bits per byte** ([Session 19](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/discussions/16)). [Bloom Chat 0.4](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.4/discussions/1) was fine-tuned from this checkpoint and is the default on [Bloom Hub](https://chat.westonrosch.com/).
+
+Earlier progress check (historical training telemetry, Dec 30, 2026, 8:22 PM PT): Session 14 running, step 48,000 validation **0.9145 bits per byte** overall. By source: arithmetic 0.363, finemath 0.712, tinystories 0.734, cosmopedia-v2 0.751, stackexchange 0.933, wikipedia 1.145, youtube-commons 1.176, fineweb-edu 1.184.
 
 ### What is dated, and what is not
 
@@ -324,7 +326,7 @@ The earlier bake-off plan is kept, **not planned**, in the [appendix](#appendix-
 1. Keep the 16k tokenizer for 0.5? (Recommended.)
 2. Is browser chat support required for 0.5 at launch, or can it come later?
 3. Should 0.5 train for 7B tokens (about 20 tokens per parameter), or longer (14B)?
-4. Who builds the new model code, and should it start while 0.4 is still training (on a branch, without touching workflows)?
+4. When should the new model code, now in [PR #120](https://github.com/Centauri-Bloom/centauri-bloom/pull/120), be merged and used for training?
 
 ## 11. Sources
 
