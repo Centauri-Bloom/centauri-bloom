@@ -3,7 +3,7 @@
 Bloom 0.4 pretraining (Offstage) stores resumable checkpoints inside its Hugging Face
 backup PRs, under training/session-N/checkpoints/step-XXXXXXX/, not as a root
 model.safetensors + metrics.json pair. This module finds the newest such checkpoint
-(the final step-61,036 one once pretraining ends), verifies it against its recorded
+(the final pretraining checkpoint is step 61,036), verifies it against its recorded
 hashes, and lays it out as a parent folder the canonical trainer can load
 (model.safetensors, config.json, tokenizer.json, metrics.json).
 

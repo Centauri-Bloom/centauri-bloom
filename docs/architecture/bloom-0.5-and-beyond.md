@@ -276,7 +276,7 @@ There is **no bake-off** (decided 2026-12-31). Instead, run a short speed and sa
 3. **Loss:** run a short training check and confirm the loss drops normally, with no non-finite values or abnormal gradient spikes.
 4. **Resume:** save a checkpoint, stop, and resume from it. Confirm the model and training state restore correctly and the loss continues consistently.
 
-Keep this check's checkpoints separate from the live 0.4 run, and use a separate HF repo if uploading anything, so nothing writes to the 0.4 repo. If the check passes, use its measured speeds to revisit the compute estimates in Section 7 before starting 0.5.
+Keep this check's checkpoints separate from the 0.4 checkpoints, and use a separate HF repo if uploading anything, so nothing writes to the 0.4 repo. If the check passes, use its measured speeds to revisit the compute estimates in Section 7 before starting 0.5.
 
 The earlier bake-off plan is kept, **not planned**, in the [appendix](#appendix-earlier-bake-off-plan-not-planned) as a reference for a possible later experiment.
 
@@ -300,7 +300,7 @@ The earlier bake-off plan is kept, **not planned**, in the [appendix](#appendix-
 - **Checkpoint format:** keep `model.safetensors`, `optimizer.pt`, `rng.pt`, `state.json`. Record `arch` in the config and in `state.json` settings so a resume cannot load the wrong architecture.
 - **HF layout:** same file names; new repo for 0.5 (for example `Bloom-Text-0.5`). For a Llama-style 0.5, also export a standard `LlamaForCausalLM` version so llama.cpp, transformers, and other tools can load it. Name note: an older removed `Bloom-Chat-0.5` was a 98M instruction-tuned 0.3 model (see `docs/hardware.md`), so pick 0.5 repo names carefully.
 - **Chat and inference:** fine-tuning and chat code must load models through the architecture switch. The browser chat keeps serving 0.4 until the JS engines get RoPE, RMSNorm, SwiGLU, and GQA. Until then, 0.5 chat can run server-side or through llama.cpp.
-- **Fine-tuning 0.4 on Jaron's data** uses the current block and is not affected.
+- **Bloom Chat 0.4**, fine-tuned from 0.4 using Jaron's data and other instruction datasets, uses the current block and is not affected.
 - **Tests:** add a parameter-count test per architecture, a causal-mask test, a save/load round trip, and a resume test. Keep `tests/pretrain/test_engine_parity.py` passing for 0.4.
 
 ## 10. Roadmap and open questions
