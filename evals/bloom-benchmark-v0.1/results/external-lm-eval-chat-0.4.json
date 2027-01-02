@@ -1,0 +1,157 @@
+{
+  "model": "Bloom Chat 0.4",
+  "revision": "Centauri-Bloom/Bloom-Chat-0.4 refs/pr/1 @ 8ff665cce91c17ed44793e2140d3b823b066bf5e",
+  "weights_sha256": "2bcb4478e77f7324fe1752815092b5cabdfbc8a7964102b98f42d580334482f2",
+  "lm_eval_version": "0.4.13",
+  "transformers_version": "5.27.1",
+  "num_fewshot": 0,
+  "device": "cpu",
+  "dtype": "float32",
+  "limit": null,
+  "total_evaluation_time_seconds": "3801.890749929",
+  "tasks": {
+    "hellaswag": {
+      "split": "validation",
+      "dataset": "Rowan/hellaswag",
+      "version": 1.0,
+      "n": 10042,
+      "random_chance": 0.25,
+      "choice_counts": {
+        "4": 10042
+      },
+      "metrics": {
+        "name": "hellaswag",
+        "sample_len": 10042,
+        "acc,none": 0.2991435968930492,
+        "acc_stderr,none": 0.004569470678071479,
+        "acc_norm,none": 0.32214698267277436,
+        "acc_norm_stderr,none": 0.004663439181148975
+      }
+    },
+    "arc_easy": {
+      "split": "test",
+      "dataset": "allenai/ai2_arc",
+      "version": 1.0,
+      "n": 2376,
+      "random_chance": 0.25016133557800224,
+      "choice_counts": {
+        "4": 2365,
+        "3": 7,
+        "5": 4
+      },
+      "metrics": {
+        "name": "arc_easy",
+        "sample_len": 2376,
+        "acc,none": 0.4739057239057239,
+        "acc_stderr,none": 0.010245801990240033,
+        "acc_norm,none": 0.4313973063973064,
+        "acc_norm_stderr,none": 0.010162752847747605
+      }
+    },
+    "arc_challenge": {
+      "split": "test",
+      "dataset": "allenai/ai2_arc",
+      "version": 1.0,
+      "n": 1172,
+      "random_chance": 0.25015642775881686,
+      "choice_counts": {
+        "4": 1165,
+        "3": 4,
+        "5": 3
+      },
+      "metrics": {
+        "name": "arc_challenge",
+        "sample_len": 1172,
+        "acc,none": 0.2175767918088737,
+        "acc_stderr,none": 0.012057262020972428,
+        "acc_norm,none": 0.2508532423208191,
+        "acc_norm_stderr,none": 0.012668198621315347
+      }
+    },
+    "piqa": {
+      "split": "validation",
+      "dataset": "baber/piqa",
+      "version": 1.0,
+      "n": 1838,
+      "random_chance": 0.5,
+      "choice_counts": {
+        "2": 1838
+      },
+      "metrics": {
+        "name": "piqa",
+        "sample_len": 1838,
+        "acc,none": 0.6284004352557128,
+        "acc_stderr,none": 0.011274603006724924,
+        "acc_norm,none": 0.6131664853101197,
+        "acc_norm_stderr,none": 0.011363095931902692
+      }
+    },
+    "winogrande": {
+      "split": "validation",
+      "dataset": "allenai/winogrande",
+      "version": 1.0,
+      "n": 1267,
+      "random_chance": 0.5,
+      "choice_counts": {
+        "2": 1267
+      },
+      "metrics": {
+        "name": "winogrande",
+        "sample_len": 1267,
+        "acc,none": 0.4861878453038674,
+        "acc_stderr,none": 0.014047122916440271
+      }
+    },
+    "lambada_openai": {
+      "split": "test",
+      "dataset": "EleutherAI/lambada_openai",
+      "version": 1.0,
+      "n": 5153,
+      "random_chance": null,
+      "choice_counts": {},
+      "metrics": {
+        "name": "lambada_openai",
+        "sample_len": 5153,
+        "perplexity,none": 48.03155214929839,
+        "perplexity_stderr,none": 2.1879329696725165,
+        "acc,none": 0.3299049097613041,
+        "acc_stderr,none": 0.006550503457796183
+      }
+    },
+    "boolq": {
+      "split": "validation",
+      "dataset": "aps/super_glue",
+      "version": 2.0,
+      "n": 3270,
+      "random_chance": 0.5,
+      "choice_counts": {
+        "2": 3270
+      },
+      "metrics": {
+        "name": "boolq",
+        "sample_len": 3270,
+        "acc,none": 0.6021406727828746,
+        "acc_stderr,none": 0.00856064116930322
+      },
+      "majority_class": 0.6217125382262997
+    },
+    "sciq": {
+      "split": "test",
+      "dataset": "allenai/sciq",
+      "version": 1.0,
+      "n": 1000,
+      "random_chance": 0.25,
+      "choice_counts": {
+        "4": 1000
+      },
+      "metrics": {
+        "name": "sciq",
+        "sample_len": 1000,
+        "acc,none": 0.788,
+        "acc_stderr,none": 0.01293148186493811,
+        "acc_norm,none": 0.713,
+        "acc_norm_stderr,none": 0.014312087053810001
+      }
+    }
+  }
+}

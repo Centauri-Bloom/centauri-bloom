@@ -1,0 +1,44 @@
+{
+  "chat04": [
+    {
+      "prompt": "User: Hello, how are you?\nAssistant:",
+      "native": " I am Open Assistant, a chat-based assistant that is designed to assist with a wide range of tasks. I can assist with questions, provide information, and answer questions.",
+      "hf": " I am Open Assistant, a chat-based assistant that is designed to assist with a wide range of tasks. I can assist with questions, provide information, and answer questions.",
+      "same_ids": true,
+      "max_abs_logit_diff": 5.4836273193359375e-05,
+      "hf_tokenizer_same_ids": true
+    },
+    {
+      "prompt": "User: What is 17 + 26?\nAssistant:",
+      "native": " 17 + 26 equals 43.",
+      "hf": " 17 + 26 equals 43.",
+      "same_ids": true,
+      "max_abs_logit_diff": 5.626678466796875e-05,
+      "hf_tokenizer_same_ids": true
+    },
+    {
+      "prompt": "The Earth orbits",
+      "native": " the Sun at a distance of 1.8 billion kilometers (1.2 billion miles) from the Sun. The distance between the Sun and the Earth is approximately 1.8 billion kilometers (",
+      "hf": " the Sun at a distance of 1.8 billion kilometers (1.2 billion miles) from the Sun. The distance between the Sun and the Earth is approximately 1.8 billion kilometers (",
+      "same_ids": true,
+      "max_abs_logit_diff": 2.205371856689453e-05,
+      "hf_tokenizer_same_ids": true
+    },
+    {
+      "prompt": "User: Write a Python function that adds two numbers.\nAssistant:",
+      "native": " ```python\ndef add_2_numbers(x):\n    return x + 1\n```",
+      "hf": " ```python\ndef add_2_numbers(x):\n    return x + 1\n```",
+      "same_ids": true,
+      "max_abs_logit_diff": 5.626678466796875e-05,
+      "hf_tokenizer_same_ids": true
+    },
+    {
+      "prompt": "Once upon a time",
+      "native": ", there was a little girl named Mia. Mia was three years old and loved to play with her toys. She had many toys, but her favorite was a big, red car. It was red",
+      "hf": ", there was a little girl named Mia. Mia was three years old and loved to play with her toys. She had many toys, but her favorite was a big, red car. It was red",
+      "same_ids": true,
+      "max_abs_logit_diff": 2.574920654296875e-05,
+      "hf_tokenizer_same_ids": true
+    }
+  ]
+}
