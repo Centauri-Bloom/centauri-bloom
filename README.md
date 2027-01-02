@@ -4,18 +4,20 @@
 
 An independent, open-source experiment in training small language models from random initialization on volunteer compute. Original project code and documentation are licensed under [Apache License 2.0](LICENSE). Not affiliated with BigScience BLOOM.
 
-[Try Bloom Hub](https://chat.westonrosch.com/) · [Live Training Monitor](https://westonrosch.com/projects/centauri-bloom/training/) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
+[Try Bloom Hub](https://chat.westonrosch.com/) · [Training Telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
 
 ## Current status & models
 
-Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model. The latest merged public checkpoint is **Session 10**, at **step 39,724** (**2,603,352,064** cumulative token exposures, held-out **0.907195** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e). The target is provisional and subject to evaluation and available compute. Check the [training monitor](https://westonrosch.com/projects/centauri-bloom/training/) for recorded telemetry.
+Bloom Text 0.4 (**197,655,552 parameters**, 4B-token exposure target / 61,036 steps) is an experimental base model, training on an Offstage Mac Studio (Apple MPS). The latest merged public checkpoint is **Session 15**, at **step 51,748** (**3,391,356,928** cumulative token exposures, held-out **0.899850** bits per byte), on [Hugging Face](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/f079c57c6ab5d269529f15f183fbc6a67448f955). The target is provisional and subject to evaluation and available compute. Check the [training telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) for recorded progress.
+
+After 0.4 finishes, the next step is to fine-tune it into Bloom Chat 0.4 using [Jaron's instruction dataset](https://huggingface.co/datasets/Centauri-Bloom/Bloom-Text-Instructions). Bloom 0.1 through 0.4 are GPT-2-style models. **Bloom 0.5** will be a Llama-style model with about **355M parameters** (width 1,024), trained with 2,048-token context; a 1B model will follow when compute allows. See the [Bloom 0.5 and beyond roadmap](docs/architecture/bloom-0.5-and-beyond.md).
 
 | Generation | Base model | Instruction-tuned variant |
 |---|---|---|
 | 0.1 | [Text 0.1](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.1) (~14.0M) | Historical experiments |
 | 0.2 | [Text 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.2) (~50M) | [Chat 0.2](https://huggingface.co/Centauri-Bloom/Bloom-Chat-0.2) |
 | 0.3 | [Text 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/8) (98.4M) | [Chat 0.3, session 5](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.3/discussions/9) |
-| 0.4 | [Text 0.4, session 10](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/2750eea8582427d793f96d8dd0a1bf79d7ed191e) (197.7M, step 39,724 / 2.603B exposures) | Planned after base pretraining |
+| 0.4 | [Text 0.4, session 15](https://huggingface.co/Centauri-Bloom/Bloom-Text-0.4/tree/f079c57c6ab5d269529f15f183fbc6a67448f955) (197.7M, step 51,748 / 3.391B exposures) | Planned after base pretraining |
 
 ## Contribute
 
@@ -28,9 +30,9 @@ Open the universal Kaggle training notebook [`notebooks/train.ipynb`](notebooks/
 - Duration (`TRAIN_HOURS`, `HARD_STOP_HOURS`, `TARGET_STEP`)
 - Shard dataset & exact cursor-resume vs `--allow-data-switch` policy
 - Tokens (`HF_TOKEN`, optional `BLOOM_TELEMETRY_GITHUB_TOKEN`) with masked interactive inputs + Kaggle Secrets fallback (never hangs in Save & Run All Commit mode)
-- Explicit run authorization gate, live telemetry pings to [westonrosch.com/projects/centauri-bloom/training/](https://westonrosch.com/projects/centauri-bloom/training/), and PR-only Hugging Face upload (`create_pr=True`).
+- Explicit run authorization gate, live telemetry pings to the [training telemetry branch](docs/telemetry.md), and PR-only Hugging Face upload (`create_pr=True`).
 
-Coordinate with the maintainer and check the [live training monitor](https://westonrosch.com/projects/centauri-bloom/training/) before starting or resuming an active 0.4 session.
+Coordinate with the maintainer and check the [training telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) before starting or resuming an active 0.4 session.
 
 See the [training session guide](docs/session-guide.md) for supported presets, local hardware, checkpoint selection, and submission requirements.
 

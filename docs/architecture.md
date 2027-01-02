@@ -1,6 +1,6 @@
 # Architecture
 
-Centauri Bloom trains small, open-source causal transformer language models from random initialization using volunteer compute. Every model in the 0.3 and 0.4 lines is designed for strict parity between PyTorch training checkpoints and the browser inference engines in [`web/bloom/`](../web/bloom/).
+Centauri Bloom trains small, open-source causal transformer language models from random initialization using volunteer compute. The models listed below (0.1 through 0.4) are GPT-2-style. Every model in the 0.3 and 0.4 lines is designed for strict parity between PyTorch training checkpoints and the browser inference engines in [`web/bloom/`](../web/bloom/).
 
 ## Model configurations
 
@@ -8,8 +8,8 @@ All canonical architecture JSON files live in [`configs/`](../configs/):
 
 | Model | Config | Parameters | Layers | Width | Heads | Context | Vocab |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Bloom 0.1 | `configs/bloom-0.1.json` | ~14.0M | 12 | 384 | 6 | 512 | 256 (byte) |
-| Bloom 0.2 | `configs/bloom-0.2-50m.json` | ~50M | 12 | 512 | 8 | 512 | 16,384 |
+| Bloom 0.1 | `configs/bloom-0.1.json` | 13,989,888 | 6 | 384 | 6 | 512 | 8,192 |
+| Bloom 0.2 | `configs/bloom-0.2-50m.json` | 54,807,040 | 10 | 640 | 10 | 512 | 8,192 |
 | Bloom Text 0.3 | `configs/bloom-0.3-100m.json` | 98,425,344 | 12 | 768 | 12 | 1024 | 16,384 |
 | Bloom Text 0.4 | `configs/bloom-0.4-200m.json` | 197,655,552 | 26 | 768 | 12 | 1024 | 16,384 |
 
@@ -28,4 +28,4 @@ All canonical architecture JSON files live in [`configs/`](../configs/):
 
 ## Future architecture
 
-The design for Bloom 0.5 (about 355M parameters, width 1,024) and later models (architecture options, configs, tokenizer, context, recipe, compute, and the speed and sanity check) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
+The design for Bloom 0.5 (a Llama-style model with 355,005,440 parameters, 30 layers, width 1,024, and 2,048-token context) and later models (configs, tokenizer, context extension, recipe, compute, and the speed and sanity check) is in [`docs/architecture/bloom-0.5-and-beyond.md`](architecture/bloom-0.5-and-beyond.md). It does not describe the live Bloom 0.4 run.
