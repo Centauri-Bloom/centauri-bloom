@@ -20,7 +20,40 @@ class Config:
 
 def load_config(path):
     raw = json.loads(open(path).read())
-    return Config(**{k: raw[k] for k in ARCH_KEYS})
+    arch = raw.get("arch", "gpt2")
+    if arch in (None, "gpt2", "bloom"):
+        return Config(**{k: raw[k] for k in ARCH_KEYS})
+    if arch == "llama":
+        from .model_llama import LlamaConfig
+        fields = ("vocab_size", "context", "width", "heads", "kv_heads", "head_dim", "ffn", "layers", "rope_base", "norm_eps")
+        kwargs = {k: raw[k] for k in fields if k in raw}
+        return LlamaConfig(**kwargs)
+    raise ValueError(f"unknown arch {arch!r}; expected gpt2 or llama")
+
+
+def is_llama(cfg) -> bool:
+    return getattr(cfg, "arch", "gpt2") == "llama"
+
+
+def build_model(cfg):
+    """Build the architecture named by the config. Missing arch means the GPT-2-style block."""
+    if is_llama(cfg):
+        from .model_llama import LlamaBloom
+        return LlamaBloom(cfg)
+    return Bloom(cfg)
+
+
+def init_model(cfg, seed: int):
+    if is_llama(cfg):
+        from .model_llama import LlamaBloom, init_llama
+        return init_llama(LlamaBloom(cfg), seed)
+    return init_weights(Bloom(cfg), seed)
+
+
+def tie_weights(model):
+    """Keep the input embedding and output head tied after a checkpoint load."""
+    model.head.weight = model.tokens.weight
+    return model
 
 
 class Bloom(nn.Module):
@@ -68,6 +101,9 @@ def init_weights(model: Bloom, seed: int):
 
 def param_count(cfg) -> int:
     """Same formula as architectureParams() in web/bloom/inference.js (tied head counted once)."""
+    if is_llama(cfg):
+        from .model_llama import llama_param_count
+        return llama_param_count(cfg)
     v, t, w, l = cfg.vocab_size, cfg.context, cfg.width, cfg.layers
     return v * w + t * w + l * (12 * w * w + 13 * w) + 2 * w
 
@@ -85,6 +121,10 @@ def browser_heads_for_width(width: int) -> int:
 def browser_problems(cfg, max_storage_binding=134_217_728, workgroup_bytes=16_384):
     """Shape limits from web/bloom (inference.js, fast-engine.js, gpu-engine.js at
     centauri-bloom e93c2ae). Returns a list of problems; empty means it should run."""
+    if is_llama(cfg):
+        # Browser chat still serves the GPT-2-style block. Llama-style 0.5 is not a browser
+        # model yet, so this check does not reject it.
+        return []
     p = []
     if cfg.width % cfg.heads:
         p.append("width not divisible by heads")

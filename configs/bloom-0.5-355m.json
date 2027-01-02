@@ -1,0 +1,13 @@
+{
+  "arch": "llama",
+  "vocab_size": 16384,
+  "context": 2048,
+  "width": 1024,
+  "heads": 16,
+  "kv_heads": 4,
+  "head_dim": 64,
+  "ffn": 2816,
+  "layers": 30,
+  "rope_base": 10000,
+  "notes": "Bloom 0.5 Llama-style decoder: RoPE, pre-norm RMSNorm, SwiGLU, no biases, tied embeddings, GQA. 355,005,440 unique parameters (tied embedding/head counted once). Same 16384-vocab digit-split tokenizer as Bloom 0.4. Context 2048 is the pretraining target; 1024 is the fallback only if the speed check shows a big slowdown. Not a browser-chat model yet."
+}

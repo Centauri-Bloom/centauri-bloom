@@ -13,7 +13,7 @@ Use [the universal notebook](../notebooks/train.ipynb) for Bloom Text pretrainin
 | Change data | Use `require-exact` to reject a changed manifest or `allow-switch` to permit a cursor reset. Review the tokenizer hash. |
 | Retry submission | Preserve the run folder and rerun the upload cell with the verified completed artifacts. Never retrain solely to retry an upload. |
 
-The built-in pretraining presets are 0.3 and 0.4. The 0.3 preset expects the 98.4M architecture. The 0.4 preset expects 197.7M parameters. A custom preset needs explicit settings and a compatible shard manifest. The notebook does not cover chat fine-tuning or RL.
+The built-in pretraining presets are 0.3, 0.4, and 0.5. The 0.3 preset expects the 98.4M architecture. The 0.4 preset expects 197.7M parameters. A custom preset needs explicit settings and a compatible shard manifest. The notebook does not cover chat fine-tuning or RL.
 
 ## Hardware and inputs
 
@@ -37,7 +37,17 @@ The upload cell creates an HF pull request containing the model snapshot, config
 
 ## Adding 0.5
 
-There is no built-in 0.5 preset yet. Define and validate a config, choose a tokenizer and shard manifest, set a new HF repo and lineage, establish the global batch and token schedule, and add the preset to the notebook generator. Start with a small CPU smoke test using synthetic or approved fixture data. A CPU smoke test does not establish full-scale training throughput. Regenerate the notebook and test checkpoint restore before launching a full session.
+The notebook preset "0.5" selects `configs/bloom-0.5-355m.json`: the Llama-style decoder (RoPE, RMSNorm, SwiGLU, no biases, tied embeddings, GQA), 355,005,440 parameters, width 1,024, 30 layers, context 2,048. A config without `arch`, or with `arch` set to `gpt2`, still loads the GPT-2-style block used by 0.4. The default preset remains 0.4.
+
+The 0.5 preset points at `Centauri-Bloom/Bloom-Text-0.5` and uses 7B tokens as a placeholder while the 7B vs 14B choice is still open. Do not start a published 0.5 session until that repo and the token budget are confirmed. Its batch is micro-batch 1 and grad-accum 16, which keeps 65,536 tokens per step on two GPUs at context 2,048 (32 sequences).
+
+Speed and sanity check (uploads nothing, writes no checkpoints):
+
+```
+python -m bloom.pretrain.speedcheck --config configs/bloom-0.5-355m.json --data DATA_DIR --tokenizer TOKENIZER.json --steps 20
+```
+
+It trains a few steps at context 2,048 and at context 1,024 and prints tokens/sec, peak memory, and the first and last loss. CUDA uses fp16 autocast. MPS and CPU stay fp32. Use a small `--steps` only for a smoke test; the roadmap check is a few hours, not a full run.
 
 ## Sequential sessions
 

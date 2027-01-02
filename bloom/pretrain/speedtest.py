@@ -16,7 +16,7 @@ import time
 import torch
 import torch.nn.functional as F
 
-from .model import Bloom, init_weights, load_config, param_count
+from .model import init_model, load_config, param_count
 from .data import MixtureLoader
 from .schedule import lr_at
 
@@ -53,7 +53,7 @@ def main(argv=None):
     accum = a.global_seqs // (a.micro_batch * world)
     if accum * a.micro_batch * world != a.global_seqs:
         raise SystemExit("global-seqs must be divisible by micro-batch * world")
-    model = init_weights(Bloom(cfg), 1003).to(device)
+    model = init_model(cfg, 1003).to(device)
     assert sum(p.numel() for p in model.parameters()) == param_count(cfg)
     decay = [q for q in model.parameters() if q.dim() >= 2]; nodecay = [q for q in model.parameters() if q.dim() < 2]
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": 0.1}, {"params": nodecay, "weight_decay": 0.0}],
