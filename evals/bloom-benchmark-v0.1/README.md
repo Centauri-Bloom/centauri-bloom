@@ -50,3 +50,10 @@ lm_eval --model hf --model_args pretrained=hf-bloom,dtype=float32 \
 Check the conversion by comparing greedy generations with the native loader before trusting scores.
 
 Results for Bloom Chat 0.4 are in [`docs/benchmarks/chat-0.4.md`](../../docs/benchmarks/chat-0.4.md).
+
+## Publish results to the benchmarks page
+
+After grading, export a model's results with export_web_data.py (see --help).
+It writes docs/benchmarks/results/<id>.json and adds the model to docs/benchmarks/index.json.
+[The benchmarks page](https://westonrosch.com/projects/centauri-bloom/benchmarks/) reads that index and those files from main, so new models appear there after the result is merged.
+Leave out any test that was not run on a model.

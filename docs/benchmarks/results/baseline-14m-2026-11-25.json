@@ -1,0 +1,234 @@
+{
+ "schema_version": 1,
+ "id": "baseline-14m-2026-11-25",
+ "model": "Bloom 14M baseline",
+ "date": "2026-11-25",
+ "parameters": 13989888,
+ "revision": "Step 18,200; exact Hugging Face revision not recorded",
+ "source": "https://github.com/Centauri-Bloom/centauri-bloom/issues/21",
+ "bloom": {
+  "total": 9,
+  "max": 48,
+  "graded_by": "Manual, maintainer-reported",
+  "categories": {
+   "conversation": {
+    "correct": 5,
+    "max": 8
+   },
+   "knowledge": {
+    "correct": 0,
+    "max": 8
+   },
+   "mathematics": {
+    "correct": 1,
+    "max": 8
+   },
+   "reasoning": {
+    "correct": 0,
+    "max": 8
+   },
+   "coding": {
+    "correct": 1,
+    "max": 8
+   },
+   "instructions": {
+    "correct": 2,
+    "max": 8
+   }
+  },
+  "rows": [
+   {
+    "n": 1,
+    "category": "conversation",
+    "prompt": "Hello, how are you?",
+    "output": " I'm good, thanks! What's on your mind?",
+    "score": 2,
+    "note": ""
+   },
+   {
+    "n": 2,
+    "category": "conversation",
+    "prompt": "What can you help me with?",
+    "output": " I can chat, answer simple questions, tell jokes, and help with small tasks.",
+    "score": 2,
+    "note": ""
+   },
+   {
+    "n": 3,
+    "category": "conversation",
+    "prompt": "Explain what a language model does.",
+    "output": " A language model is a language model that can talk with you and answer questions.",
+    "score": 1,
+    "note": ""
+   },
+   {
+    "n": 4,
+    "category": "conversation",
+    "prompt": "Tell me something interesting about space.",
+    "output": " A space is a place where the space is the space.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 5,
+    "category": "knowledge",
+    "prompt": "Why is the sky blue?",
+    "output": " The sky is blue.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 6,
+    "category": "knowledge",
+    "prompt": "What causes the seasons on Earth?",
+    "output": " The ocean waves hold. The ocean waves hold.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 7,
+    "category": "knowledge",
+    "prompt": "What is photosynthesis?",
+    "output": " Divide in a simpler is a word that can help with something.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 8,
+    "category": "knowledge",
+    "prompt": "What is the difference between a star and a planet?",
+    "output": " The difference is 50. Tell me what is50.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 9,
+    "category": "mathematics",
+    "prompt": "What is 17 + 26?",
+    "output": " 17 + 26 equals 41.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 10,
+    "category": "mathematics",
+    "prompt": "What is 12 × 5?",
+    "output": " 12 + 5 equals 5.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 11,
+    "category": "mathematics",
+    "prompt": "What is 144 divided by 12?",
+    "output": " 144 divided by 12 equals 28.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 12,
+    "category": "mathematics",
+    "prompt": "Solve 2x + 6 = 20.",
+    "output": " Subtract 6 from both sides to get 2x  20. Divide by 2: x  2.",
+    "score": 1,
+    "note": ""
+   },
+   {
+    "n": 13,
+    "category": "reasoning",
+    "prompt": "I have five apples and give away two. How many remain?",
+    "output": " ```javascript\nconst mesh  new THREE.Mesh(\n  new THREE.TorusGeometry(1, 0.4, 1, 32),\n  new THREE.Mesh",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 14,
+    "category": "reasoning",
+    "prompt": "All cats are mammals. Is a cat a mammal?",
+    "output": " What is your favorite animal?",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 15,
+    "category": "reasoning",
+    "prompt": "What comes next: 2, 4, 8, 16?",
+    "output": " The number after 4, 8, 16.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 16,
+    "category": "reasoning",
+    "prompt": "Which is heavier, a kilogram of iron or a kilogram of feathers?",
+    "output": " ```javascript\nconst mesh  new THREE.Mesh(\n  new THREE.Torograms.",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 17,
+    "category": "coding",
+    "prompt": "Write a Python function that adds two numbers.",
+    "output": " ```python\ndef add_than_1(x):\n    return x + + +\n```",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 18,
+    "category": "coding",
+    "prompt": "Print the numbers 1 through 5 in Python.",
+    "output": " ```python\nfor ```",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 19,
+    "category": "coding",
+    "prompt": "What does a variable do in programming?",
+    "output": " A variable is a named place in a program that can be a two incegables.",
+    "score": 1,
+    "note": ""
+   },
+   {
+    "n": 20,
+    "category": "coding",
+    "prompt": "Write a Python function that squares a number.",
+    "output": " ```python\ndef divide_by_1(x):\n    return x +  + +\n```",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 21,
+    "category": "instructions",
+    "prompt": "Reply with only the word BLUE.",
+    "output": " Hello BLUE. It's great to meet you. What can I do for you?",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 22,
+    "category": "instructions",
+    "prompt": "List three planets.",
+    "output": " Okay! What would you like to do next?",
+    "score": 0,
+    "note": ""
+   },
+   {
+    "n": 23,
+    "category": "instructions",
+    "prompt": "Write exactly one sentence about the Moon.",
+    "output": " The moon is bright, the moon is bright.",
+    "score": 2,
+    "note": ""
+   },
+   {
+    "n": 24,
+    "category": "instructions",
+    "prompt": "Translate \"hello\" into Spanish.",
+    "output": " Surfing is the largest planet in our solar system.",
+    "score": 0,
+    "note": ""
+   }
+  ]
+ }
+}
