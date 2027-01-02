@@ -13,7 +13,7 @@ Bloom pretraining corpora are versioned mixtures defined in [`bloom/pretrain/sou
 - GoodWiki (`euirim/goodwiki`, category-filtered): 3%
 - TinyStories (`roneneldan/TinyStories`): 1%
 
-### `s5` (used for Bloom Text 0.4 Session 5)
+### `s5` (used for Bloom Text 0.4)
 - FineWeb-Edu: 62%
 - English Wikipedia (`wikimedia/wikipedia`, `20231101.en`, filtered for stubs/lists/disambiguations): 12%
 - Cosmopedia v2: 7%
@@ -32,6 +32,6 @@ Define new versioned mixtures explicitly rather than mutating `s5`. When continu
 
 To keep the Git repository lean, multi-megabyte data files have been removed from the working tree. They are preserved under git tag `archive/pre-cleanup` and published on Hugging Face at [InterstellarNerd8760/bloom-datasets](https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets):
 
-- **Jaron's cleaned v2 instruction dataset** (`jaron-instruct/bloom_instruction_expanded_v2.json`, 99,971 rows, 11.3 MB, SHA-256 `395fbe80c62ed9890a1646944d9b266a2825936c2e0dee6adc913fcc5fef88b0`, credited to Jaron, she/her; no SPDX license recorded yet): [https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets](https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets). The same file was also proposed on `Centauri-Bloom/Bloom-Text-Instructions`.
+- **Jaron's cleaned v2 instruction dataset** (`jaron-instruct/bloom_instruction_expanded_v2.json`, 99,971 rows, 11.3 MB, SHA-256 `395fbe80c62ed9890a1646944d9b266a2825936c2e0dee6adc913fcc5fef88b0`, credited to Jaron, she/her; no SPDX license recorded yet): [https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets](https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets). The same file is also published in [Centauri-Bloom/Bloom-Text-Instructions](https://huggingface.co/datasets/Centauri-Bloom/Bloom-Text-Instructions), the dataset planned for the Bloom Chat 0.4 fine-tune.
 - **Pretraining source samples** (`samples/fineweb-edu.jsonl`, `samples/cosmopedia-v2.jsonl`, `samples/finemath.jsonl`, `samples/goodwiki.jsonl`, `samples/stackexchange.jsonl`, `samples/tinystories.jsonl`, ~9.5 MB total): [https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets](https://huggingface.co/datasets/InterstellarNerd8760/bloom-datasets). Unit tests generate lightweight deterministic synthetic fixtures on the fly in `tests/pretrain/conftest.py`.
 - **Small repo fixtures retained:** `datasets/public-domain-v1/`, `datasets/rft-eval-v1/`, and `tests/fixtures/text/` stay in Git because they are kilobyte-scale test/eval fixtures.

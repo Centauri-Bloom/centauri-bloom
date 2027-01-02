@@ -3,7 +3,7 @@
 | Backend | Status |
 | --- | --- |
 | NVIDIA CUDA | Existing Kaggle two-GPU training path |
-| Apple MPS | Proposed local notebook path, requires device testing |
+| Apple MPS | Used for Bloom Text 0.4 pretraining on Offstage Mac Studios |
 | CPU | Proposed local notebook path for smoke tests and small runs |
 | AMD ROCm/HIP | PyTorch may expose devices through its CUDA interface, untested |
 | Intel XPU | Planned backend integration |
