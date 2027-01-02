@@ -4,7 +4,7 @@
 
 An independent, open-source experiment in training small language models from random initialization on volunteer compute. Original project code and documentation are licensed under [Apache License 2.0](LICENSE). Not affiliated with BigScience BLOOM.
 
-[Try Bloom Hub](https://chat.westonrosch.com/) · [Training Telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
+[Try Bloom Hub](https://chat.westonrosch.com/) · [Training Telemetry](https://github.com/Centauri-Bloom/centauri-bloom/blob/training-telemetry/status.json) · [Project Page](https://westonrosch.com/projects/centauri-bloom/) · [Benchmarks](https://westonrosch.com/projects/centauri-bloom/benchmarks/) · [Contribute](CONTRIBUTING.md) · [Discord](https://discord.gg/mThAEaEgWf)
 
 ## Current status & models
 
@@ -19,6 +19,8 @@ Bloom Text 0.4 (**197,655,552 parameters**) finished pretraining on Offstage on 
 | Locked eval: expected format rate | 61.4% | 100% |
 | Locked eval: repetition rate (lower is better) | 100% | 0.48% |
 | Harder output pilot (20 prompts) | 2/20 | 1/20 |
+
+Scored benchmarks for Chat 0.4: 19/48 on Bloom Benchmark v0.1 (assistant-graded; November 25 baseline on the 14M model: 9/48) and 136/205 on the Chat 0.3 locked arithmetic test (Chat 0.3 session 5: 147/205). See the [Chat 0.4 benchmark report](docs/benchmarks/chat-0.4.md) for these results and the public benchmarks.
 
 The harder output pilot regressed in the reasoning category. Chat 0.4 is still a small model: it makes up facts and writes incorrect code.
 
@@ -67,6 +69,7 @@ python -m bloom.smoke
 
 ## Documentation & repository layout
 
+- [`docs/benchmarks/chat-0.4.md`](docs/benchmarks/chat-0.4.md) — Bloom Chat 0.4 benchmark results; [`evals/bloom-benchmark-v0.1/`](evals/bloom-benchmark-v0.1/README.md) describes how to run evaluations.
 - [`docs/chat-04-sft.md`](docs/chat-04-sft.md) — Bloom Chat 0.4 supervised fine-tuning and evaluation.
 - [`docs/architecture.md`](docs/architecture.md) — model configs (`configs/`), unified `bloom/` + `bloom/pretrain/` layout, and browser parity.
 - [`docs/architecture/bloom-0.5-and-beyond.md`](docs/architecture/bloom-0.5-and-beyond.md) — design and roadmap for the wider Bloom 0.5 (about 355M parameters) and later models.
