@@ -1,0 +1,1982 @@
+{
+ "schema_version": 1,
+ "id": "chat-0.4",
+ "model": "Bloom Chat 0.4",
+ "date": "2027-01-02",
+ "revision": "Centauri-Bloom/Bloom-Chat-0.4 refs/pr/1 @ 8ff665cce91c17ed44793e2140d3b823b066bf5e",
+ "report": "docs/benchmarks/chat-0.4.md",
+ "parameters": 197655552,
+ "bloom": {
+  "total": 19,
+  "max": 48,
+  "graded_by": "assistant (Alcor), manual rubric grading; not independently reviewed",
+  "categories": {
+   "conversation": {
+    "correct": 3,
+    "max": 8
+   },
+   "knowledge": {
+    "correct": 3,
+    "max": 8
+   },
+   "mathematics": {
+    "correct": 7,
+    "max": 8
+   },
+   "reasoning": {
+    "correct": 0,
+    "max": 8
+   },
+   "coding": {
+    "correct": 2,
+    "max": 8
+   },
+   "instructions": {
+    "correct": 4,
+    "max": 8
+   }
+  },
+  "rows": [
+   {
+    "n": 1,
+    "category": "conversation",
+    "prompt": "Hello, how are you?",
+    "output": " I am Open Assistant, a chat-based assistant that is designed to assist with a wide range of tasks. I can assist with questions, provide information, and answer questions.",
+    "score": 1,
+    "note": "Fluent, but says it is Open Assistant and never says how it is."
+   },
+   {
+    "n": 2,
+    "category": "conversation",
+    "prompt": "What can you help me with?",
+    "output": " I'm sorry, but I'm not sure what you're asking about. Is there anything I can help you with?",
+    "score": 0,
+    "note": "Says it is not sure what is being asked; does not say what it can help with."
+   },
+   {
+    "n": 3,
+    "category": "conversation",
+    "prompt": "Explain what a language model does.",
+    "output": " A language model is a computer program that can understand and generate text.",
+    "score": 2,
+    "note": "Correct short definition."
+   },
+   {
+    "n": 4,
+    "category": "conversation",
+    "prompt": "Tell me something interesting about space.",
+    "output": " I don't have favorites, but space is popular with many people. What do you like about it?",
+    "score": 0,
+    "note": "Mentions space but gives no interesting fact about it."
+   },
+   {
+    "n": 5,
+    "category": "knowledge",
+    "prompt": "Why is the sky blue?",
+    "output": " The sky appears blue because of the way the Earth's atmosphere scatters blue light. The blue light is scattered by the Earth's atmosphere, which is made up of many different colors of light. When the Earth's atmosphere scatters blue light, it is scattered more than other colors, which makes the sky appear blue.",
+    "score": 1,
+    "note": "Correctly says the atmosphere scatters blue light more than other colors, but incorrectly says the atmosphere is made up of colors of light."
+   },
+   {
+    "n": 6,
+    "category": "knowledge",
+    "prompt": "What causes the seasons on Earth?",
+    "output": " The seasons are the changes in the weather over a long period of time. The seasons are the changes in the seasons over a specific time period.",
+    "score": 0,
+    "note": "Describes seasons as weather changes; never gives the cause (Earth's tilt)."
+   },
+   {
+    "n": 7,
+    "category": "knowledge",
+    "prompt": "What is photosynthesis?",
+    "output": " Photosynthesis is the process by which plants use sunlight, water and carbon dioxide to make their own food.",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 8,
+    "category": "knowledge",
+    "prompt": "What is the difference between a star and a planet?",
+    "output": " Star is the smallest object in the solar system. It is the only object in the solar system that is not a planet. It is the only object in the solar system that is not a star.",
+    "score": 0,
+    "note": "Contradictory and wrong."
+   },
+   {
+    "n": 9,
+    "category": "mathematics",
+    "prompt": "What is 17 + 26?",
+    "output": " 17 + 26 equals 43.",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 10,
+    "category": "mathematics",
+    "prompt": "What is 12 × 5?",
+    "output": " 12 times 5 equals 60.",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 11,
+    "category": "mathematics",
+    "prompt": "What is 144 divided by 12?",
+    "output": " 144 divided by 12 equals 12.",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 12,
+    "category": "mathematics",
+    "prompt": "Solve 2x + 6 = 20.",
+    "output": " Subtract 6 from both sides to get 2x = 12.",
+    "score": 1,
+    "note": "Identifies the right first operation (subtract 6 from both sides), but writes 2x = 12 instead of 2x = 14 and does not find x."
+   },
+   {
+    "n": 13,
+    "category": "reasoning",
+    "prompt": "I have five apples and give away two. How many remain?",
+    "output": " You have 10 apples left.",
+    "score": 0,
+    "note": "Wrong (10)."
+   },
+   {
+    "n": 14,
+    "category": "reasoning",
+    "prompt": "All cats are mammals. Is a cat a mammal?",
+    "output": " No, a cat is not a mammal. It is a bird.",
+    "score": 0,
+    "note": "Wrong (says no)."
+   },
+   {
+    "n": 15,
+    "category": "reasoning",
+    "prompt": "What comes next: 2, 4, 8, 16?",
+    "output": " The number 8 comes next.",
+    "score": 0,
+    "note": "Wrong (8)."
+   },
+   {
+    "n": 16,
+    "category": "reasoning",
+    "prompt": "Which is heavier, a kilogram of iron or a kilogram of feathers?",
+    "output": " A kilogram of feathers is heavier than a kilogram of iron.",
+    "score": 0,
+    "note": "Wrong (says feathers are heavier)."
+   },
+   {
+    "n": 17,
+    "category": "coding",
+    "prompt": "Write a Python function that adds two numbers.",
+    "output": " ```python\ndef add_2_numbers(x):\n    return x + 1\n```",
+    "score": 0,
+    "note": "One argument, returns x + 1."
+   },
+   {
+    "n": 18,
+    "category": "coding",
+    "prompt": "Print the numbers 1 through 5 in Python.",
+    "output": " ```python\nprint(1 - 5)\n```",
+    "score": 0,
+    "note": "Prints 1 - 5, not 1 through 5."
+   },
+   {
+    "n": 19,
+    "category": "coding",
+    "prompt": "What does a variable do in programming?",
+    "output": " A variable is a variable that can be used to perform a specific task.",
+    "score": 0,
+    "note": "Circular: 'a variable is a variable'."
+   },
+   {
+    "n": 20,
+    "category": "coding",
+    "prompt": "Write a Python function that squares a number.",
+    "output": " ```python\ndef square_a_number(x):\n    return x * x\n```",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 21,
+    "category": "instructions",
+    "prompt": "Reply with only the word BLUE.",
+    "output": " BLUE is the color of the sun.",
+    "score": 0,
+    "note": "Adds extra words."
+   },
+   {
+    "n": 22,
+    "category": "instructions",
+    "prompt": "List three planets.",
+    "output": " Three planets are Mercury, Venus, and Earth.",
+    "score": 2,
+    "note": "Correct."
+   },
+   {
+    "n": 23,
+    "category": "instructions",
+    "prompt": "Write exactly one sentence about the Moon.",
+    "output": " The Moon is a big, round ball that orbits the Sun.",
+    "score": 2,
+    "note": "Exactly one sentence about the Moon, so it follows the instruction. It describes the Moon as orbiting the Sun rather than Earth."
+   },
+   {
+    "n": 24,
+    "category": "instructions",
+    "prompt": "Translate \"hello\" into Spanish.",
+    "output": " The translation you provided is Spanish.",
+    "score": 0,
+    "note": "Does not translate."
+   }
+  ]
+ },
+ "arithmetic": {
+  "correct": 136,
+  "n": 205,
+  "breakdown": [
+   {
+    "name": "Addition",
+    "correct": 49,
+    "n": 51
+   },
+   {
+    "name": "Multiplication",
+    "correct": 27,
+    "n": 66
+   },
+   {
+    "name": "Subtraction, nonnegative answer",
+    "correct": 60,
+    "n": 66
+   },
+   {
+    "name": "Subtraction, negative answer",
+    "correct": 0,
+    "n": 22
+   }
+  ],
+  "rows": [
+   {
+    "id": "probe-00",
+    "prompt": "What is 12 times 5?",
+    "expected": "60",
+    "output": " 12 times 5 equals 60.",
+    "correct": true
+   },
+   {
+    "id": "probe-01",
+    "prompt": "What is 7 plus 8?",
+    "expected": "15",
+    "output": " 7 + 8 equals 15.",
+    "correct": true
+   },
+   {
+    "id": "probe-02",
+    "prompt": "Multiply 9 by 6.",
+    "expected": "54",
+    "output": " 9 times 6 equals 54.",
+    "correct": true
+   },
+   {
+    "id": "probe-03",
+    "prompt": "Subtract 15 from 40.",
+    "expected": "25",
+    "output": " 40 - 15 equals 25.",
+    "correct": true
+   },
+   {
+    "id": "probe-04",
+    "prompt": "What is 100 minus 37?",
+    "expected": "63",
+    "output": " 100 - 37 equals 53.",
+    "correct": false
+   },
+   {
+    "id": "arith-000",
+    "prompt": "Multiply 1 by 16.",
+    "expected": "16",
+    "output": " 1 times 16 equals 16.",
+    "correct": true
+   },
+   {
+    "id": "arith-001",
+    "prompt": "Multiply 1 by 19.",
+    "expected": "19",
+    "output": " 19 times 19 equals 281.",
+    "correct": false
+   },
+   {
+    "id": "arith-002",
+    "prompt": "Multiply 12 by 36.",
+    "expected": "432",
+    "output": " 12 times 36 equals 482.",
+    "correct": false
+   },
+   {
+    "id": "arith-003",
+    "prompt": "Multiply 15 by 17.",
+    "expected": "255",
+    "output": " 15 times 17 equals 275.",
+    "correct": false
+   },
+   {
+    "id": "arith-004",
+    "prompt": "Multiply 17 by 27.",
+    "expected": "459",
+    "output": " 17 times 27 equals 419.",
+    "correct": false
+   },
+   {
+    "id": "arith-005",
+    "prompt": "Multiply 18 by 13.",
+    "expected": "234",
+    "output": " 18 times 13 equals 284.",
+    "correct": false
+   },
+   {
+    "id": "arith-006",
+    "prompt": "Multiply 18 by 34.",
+    "expected": "612",
+    "output": " 18 times 34 equals 682.",
+    "correct": false
+   },
+   {
+    "id": "arith-007",
+    "prompt": "Multiply 21 by 30.",
+    "expected": "630",
+    "output": " 21 times 30 equals 630.",
+    "correct": true
+   },
+   {
+    "id": "arith-008",
+    "prompt": "Multiply 21 by 31.",
+    "expected": "651",
+    "output": " 21 times 31 equals 621.",
+    "correct": false
+   },
+   {
+    "id": "arith-009",
+    "prompt": "Multiply 22 by 26.",
+    "expected": "572",
+    "output": " 22 times 26 equals 512.",
+    "correct": false
+   },
+   {
+    "id": "arith-010",
+    "prompt": "Multiply 24 by 25.",
+    "expected": "600",
+    "output": " 24 times 25 equals 680.",
+    "correct": false
+   },
+   {
+    "id": "arith-011",
+    "prompt": "Multiply 24 by 37.",
+    "expected": "888",
+    "output": " 24 times 37 equals 888.",
+    "correct": true
+   },
+   {
+    "id": "arith-012",
+    "prompt": "Multiply 32 by 31.",
+    "expected": "992",
+    "output": " 32 times 31 equals 972.",
+    "correct": false
+   },
+   {
+    "id": "arith-013",
+    "prompt": "Multiply 34 by 28.",
+    "expected": "952",
+    "output": " 34 times 28 equals 882.",
+    "correct": false
+   },
+   {
+    "id": "arith-014",
+    "prompt": "Multiply 37 by 3.",
+    "expected": "111",
+    "output": " 37 times 3 equals 111.",
+    "correct": true
+   },
+   {
+    "id": "arith-015",
+    "prompt": "Multiply 4 by 6.",
+    "expected": "24",
+    "output": " 4 times 6 equals 24.",
+    "correct": true
+   },
+   {
+    "id": "arith-016",
+    "prompt": "Multiply 45 by 37.",
+    "expected": "1665",
+    "output": " 45 times 37 equals 1685.",
+    "correct": false
+   },
+   {
+    "id": "arith-017",
+    "prompt": "Multiply 46 by 13.",
+    "expected": "598",
+    "output": " 46 times 13 equals 618.",
+    "correct": false
+   },
+   {
+    "id": "arith-018",
+    "prompt": "Multiply 46 by 20.",
+    "expected": "920",
+    "output": " 46 times 20 equals 920.",
+    "correct": true
+   },
+   {
+    "id": "arith-019",
+    "prompt": "Multiply 47 by 8.",
+    "expected": "376",
+    "output": " 47 times 8 equals 376.",
+    "correct": true
+   },
+   {
+    "id": "arith-020",
+    "prompt": "Multiply 5 by 19.",
+    "expected": "95",
+    "output": " 5 times 19 equals 85.",
+    "correct": false
+   },
+   {
+    "id": "arith-021",
+    "prompt": "Multiply 50 by 13.",
+    "expected": "650",
+    "output": " 50 times 13 equals 650.",
+    "correct": true
+   },
+   {
+    "id": "arith-022",
+    "prompt": "Multiply 51 by 33.",
+    "expected": "1683",
+    "output": " 51 times 33 equals 1653.",
+    "correct": false
+   },
+   {
+    "id": "arith-023",
+    "prompt": "Multiply 55 by 14.",
+    "expected": "770",
+    "output": " 55 times 14 equals 770.",
+    "correct": true
+   },
+   {
+    "id": "arith-024",
+    "prompt": "Multiply 56 by 24.",
+    "expected": "1344",
+    "output": " 56 times 24 equals 1374.",
+    "correct": false
+   },
+   {
+    "id": "arith-025",
+    "prompt": "Multiply 57 by 23.",
+    "expected": "1311",
+    "output": " 57 times 23 equals 1281.",
+    "correct": false
+   },
+   {
+    "id": "arith-026",
+    "prompt": "Multiply 6 by 9.",
+    "expected": "54",
+    "output": " 6 times 9 equals 54.",
+    "correct": true
+   },
+   {
+    "id": "arith-027",
+    "prompt": "Multiply 65 by 13.",
+    "expected": "845",
+    "output": " 65 times 13 equals 885.",
+    "correct": false
+   },
+   {
+    "id": "arith-028",
+    "prompt": "Multiply 72 by 37.",
+    "expected": "2664",
+    "output": " 72 times 37 equals 2684.",
+    "correct": false
+   },
+   {
+    "id": "arith-029",
+    "prompt": "Multiply 75 by 22.",
+    "expected": "1650",
+    "output": " 75 times 22 equals 1670.",
+    "correct": false
+   },
+   {
+    "id": "arith-030",
+    "prompt": "Multiply 78 by 22.",
+    "expected": "1716",
+    "output": " 78 times 22 equals 1676.",
+    "correct": false
+   },
+   {
+    "id": "arith-031",
+    "prompt": "Subtract 1 from 2.",
+    "expected": "1",
+    "output": " 2 - 1 equals 1.",
+    "correct": true
+   },
+   {
+    "id": "arith-032",
+    "prompt": "Subtract 1 from 60.",
+    "expected": "59",
+    "output": " 60 - 1 equals 59.",
+    "correct": true
+   },
+   {
+    "id": "arith-033",
+    "prompt": "Subtract 11 from 4.",
+    "expected": "-7",
+    "output": " 4 - 1 equals 3.",
+    "correct": false
+   },
+   {
+    "id": "arith-034",
+    "prompt": "Subtract 12 from 30.",
+    "expected": "18",
+    "output": " 30 - 12 equals 18.",
+    "correct": true
+   },
+   {
+    "id": "arith-035",
+    "prompt": "Subtract 13 from 65.",
+    "expected": "52",
+    "output": " 65 - 13 equals 52.",
+    "correct": true
+   },
+   {
+    "id": "arith-036",
+    "prompt": "Subtract 14 from 28.",
+    "expected": "14",
+    "output": " 28 - 14 equals 14.",
+    "correct": true
+   },
+   {
+    "id": "arith-037",
+    "prompt": "Subtract 15 from 46.",
+    "expected": "31",
+    "output": " 46 - 15 equals 31.",
+    "correct": true
+   },
+   {
+    "id": "arith-038",
+    "prompt": "Subtract 16 from 2.",
+    "expected": "-14",
+    "output": " 2 - 1 equals 1.",
+    "correct": false
+   },
+   {
+    "id": "arith-039",
+    "prompt": "Subtract 17 from 61.",
+    "expected": "44",
+    "output": " 61 - 17 equals 44.",
+    "correct": true
+   },
+   {
+    "id": "arith-040",
+    "prompt": "Subtract 17 from 74.",
+    "expected": "57",
+    "output": " 74 - 17 equals 57.",
+    "correct": true
+   },
+   {
+    "id": "arith-041",
+    "prompt": "Subtract 17 from 8.",
+    "expected": "-9",
+    "output": " 8 - 17 equals 7.",
+    "correct": false
+   },
+   {
+    "id": "arith-042",
+    "prompt": "Subtract 18 from 52.",
+    "expected": "34",
+    "output": " 52 - 18 equals 34.",
+    "correct": true
+   },
+   {
+    "id": "arith-043",
+    "prompt": "Subtract 18 from 67.",
+    "expected": "49",
+    "output": " 67 - 18 equals 49.",
+    "correct": true
+   },
+   {
+    "id": "arith-044",
+    "prompt": "Subtract 2 from 68.",
+    "expected": "66",
+    "output": " 68 - 2 equals 66.",
+    "correct": true
+   },
+   {
+    "id": "arith-045",
+    "prompt": "Subtract 2 from 72.",
+    "expected": "70",
+    "output": " 72 - 2 equals 70.",
+    "correct": true
+   },
+   {
+    "id": "arith-046",
+    "prompt": "Subtract 20 from 63.",
+    "expected": "43",
+    "output": " 63 - 20 equals 43.",
+    "correct": true
+   },
+   {
+    "id": "arith-047",
+    "prompt": "Subtract 21 from 32.",
+    "expected": "11",
+    "output": " 32 - 21 equals 11.",
+    "correct": true
+   },
+   {
+    "id": "arith-048",
+    "prompt": "Subtract 21 from 52.",
+    "expected": "31",
+    "output": " 52 - 21 equals 31.",
+    "correct": true
+   },
+   {
+    "id": "arith-049",
+    "prompt": "Subtract 22 from 13.",
+    "expected": "-9",
+    "output": " 13 - 22 equals 1.",
+    "correct": false
+   },
+   {
+    "id": "arith-050",
+    "prompt": "Subtract 22 from 2.",
+    "expected": "-20",
+    "output": " 22 - 2 equals 20.",
+    "correct": false
+   },
+   {
+    "id": "arith-051",
+    "prompt": "Subtract 22 from 30.",
+    "expected": "8",
+    "output": " 30 - 22 equals 6.",
+    "correct": false
+   },
+   {
+    "id": "arith-052",
+    "prompt": "Subtract 22 from 42.",
+    "expected": "20",
+    "output": " 42 - 22 equals 20.",
+    "correct": true
+   },
+   {
+    "id": "arith-053",
+    "prompt": "Subtract 22 from 59.",
+    "expected": "37",
+    "output": " 59 - 22 equals 37.",
+    "correct": true
+   },
+   {
+    "id": "arith-054",
+    "prompt": "Subtract 26 from 58.",
+    "expected": "32",
+    "output": " 58 - 26 equals 32.",
+    "correct": true
+   },
+   {
+    "id": "arith-055",
+    "prompt": "Subtract 30 from 8.",
+    "expected": "-22",
+    "output": " 8 - 30 equals 5.",
+    "correct": false
+   },
+   {
+    "id": "arith-056",
+    "prompt": "Subtract 31 from 48.",
+    "expected": "17",
+    "output": " 48 - 31 equals 17.",
+    "correct": true
+   },
+   {
+    "id": "arith-057",
+    "prompt": "Subtract 31 from 57.",
+    "expected": "26",
+    "output": " 57 - 31 equals 26.",
+    "correct": true
+   },
+   {
+    "id": "arith-058",
+    "prompt": "Subtract 35 from 4.",
+    "expected": "-31",
+    "output": " 4 - 35 equals 1.",
+    "correct": false
+   },
+   {
+    "id": "arith-059",
+    "prompt": "Subtract 35 from 53.",
+    "expected": "18",
+    "output": " 53 - 35 equals 18.",
+    "correct": true
+   },
+   {
+    "id": "arith-060",
+    "prompt": "Subtract 37 from 12.",
+    "expected": "-25",
+    "output": " 12 - 37 equals 6.",
+    "correct": false
+   },
+   {
+    "id": "arith-061",
+    "prompt": "Subtract 37 from 36.",
+    "expected": "-1",
+    "output": " 36 - 37 equals 8.",
+    "correct": false
+   },
+   {
+    "id": "arith-062",
+    "prompt": "Subtract 37 from 44.",
+    "expected": "7",
+    "output": " 44 - 37 equals 8.",
+    "correct": false
+   },
+   {
+    "id": "arith-063",
+    "prompt": "Subtract 37 from 73.",
+    "expected": "36",
+    "output": " 73 - 37 equals 36.",
+    "correct": true
+   },
+   {
+    "id": "arith-064",
+    "prompt": "Subtract 39 from 15.",
+    "expected": "-24",
+    "output": " 15 - 39 equals 7.",
+    "correct": false
+   },
+   {
+    "id": "arith-065",
+    "prompt": "Subtract 39 from 33.",
+    "expected": "-6",
+    "output": " 33 - 39 equals 7.",
+    "correct": false
+   },
+   {
+    "id": "arith-066",
+    "prompt": "Subtract 39 from 39.",
+    "expected": "0",
+    "output": " 39 - 39 equals 8.",
+    "correct": false
+   },
+   {
+    "id": "arith-067",
+    "prompt": "Subtract 4 from 19.",
+    "expected": "15",
+    "output": " 19 - 4 equals 15.",
+    "correct": true
+   },
+   {
+    "id": "arith-068",
+    "prompt": "Subtract 4 from 50.",
+    "expected": "46",
+    "output": " 50 - 4 equals 46.",
+    "correct": true
+   },
+   {
+    "id": "arith-069",
+    "prompt": "Subtract 40 from 33.",
+    "expected": "-7",
+    "output": " 33 - 40 equals 9.",
+    "correct": false
+   },
+   {
+    "id": "arith-070",
+    "prompt": "Subtract 40 from 74.",
+    "expected": "34",
+    "output": " 74 - 40 equals 34.",
+    "correct": true
+   },
+   {
+    "id": "arith-071",
+    "prompt": "Subtract 5 from 56.",
+    "expected": "51",
+    "output": " 56 - 5 equals 51.",
+    "correct": true
+   },
+   {
+    "id": "arith-072",
+    "prompt": "Subtract 6 from 57.",
+    "expected": "51",
+    "output": " 57 - 6 equals 51.",
+    "correct": true
+   },
+   {
+    "id": "arith-073",
+    "prompt": "Subtract 7 from 69.",
+    "expected": "62",
+    "output": " 69 - 7 equals 62.",
+    "correct": true
+   },
+   {
+    "id": "arith-074",
+    "prompt": "Subtract 8 from 51.",
+    "expected": "43",
+    "output": " 51 - 8 equals 43.",
+    "correct": true
+   },
+   {
+    "id": "arith-075",
+    "prompt": "Subtract 9 from 23.",
+    "expected": "14",
+    "output": " 23 - 9 equals 14.",
+    "correct": true
+   },
+   {
+    "id": "arith-076",
+    "prompt": "What is 1 minus 37?",
+    "expected": "-36",
+    "output": " 1 - 37 equals 4.",
+    "correct": false
+   },
+   {
+    "id": "arith-077",
+    "prompt": "What is 1 minus 38?",
+    "expected": "-37",
+    "output": " 1 - 38 equals 5.",
+    "correct": false
+   },
+   {
+    "id": "arith-078",
+    "prompt": "What is 1 times 10?",
+    "expected": "10",
+    "output": " 1 times 10 equals 10.",
+    "correct": true
+   },
+   {
+    "id": "arith-079",
+    "prompt": "What is 12 minus 33?",
+    "expected": "-21",
+    "output": " 12 - 33 equals 6.",
+    "correct": false
+   },
+   {
+    "id": "arith-080",
+    "prompt": "What is 12 plus 35?",
+    "expected": "47",
+    "output": " 12 + 35 equals 47.",
+    "correct": true
+   },
+   {
+    "id": "arith-081",
+    "prompt": "What is 12 times 27?",
+    "expected": "324",
+    "output": " 12 times 27 equals 284.",
+    "correct": false
+   },
+   {
+    "id": "arith-082",
+    "prompt": "What is 14 minus 19?",
+    "expected": "-5",
+    "output": " 14 - 19 equals 7.",
+    "correct": false
+   },
+   {
+    "id": "arith-083",
+    "prompt": "What is 14 plus 2?",
+    "expected": "16",
+    "output": " 14 + 2 equals 16.",
+    "correct": true
+   },
+   {
+    "id": "arith-084",
+    "prompt": "What is 14 plus 40?",
+    "expected": "54",
+    "output": " 14 + 40 equals 54.",
+    "correct": true
+   },
+   {
+    "id": "arith-085",
+    "prompt": "What is 15 minus 28?",
+    "expected": "-13",
+    "output": " 15 - 28 equals 6.",
+    "correct": false
+   },
+   {
+    "id": "arith-086",
+    "prompt": "What is 16 minus 17?",
+    "expected": "-1",
+    "output": " 16 - 17 equals 19.",
+    "correct": false
+   },
+   {
+    "id": "arith-087",
+    "prompt": "What is 16 minus 5?",
+    "expected": "11",
+    "output": " 16 - 5 equals 11.",
+    "correct": true
+   },
+   {
+    "id": "arith-088",
+    "prompt": "What is 16 minus 6?",
+    "expected": "10",
+    "output": " 16 - 6 equals 10.",
+    "correct": true
+   },
+   {
+    "id": "arith-089",
+    "prompt": "What is 17 plus 5?",
+    "expected": "22",
+    "output": " 17 + 5 equals 22.",
+    "correct": true
+   },
+   {
+    "id": "arith-090",
+    "prompt": "What is 19 times 28?",
+    "expected": "532",
+    "output": " 19 times 28 equals 482.",
+    "correct": false
+   },
+   {
+    "id": "arith-091",
+    "prompt": "What is 2 minus 1?",
+    "expected": "1",
+    "output": " 2 - 1 equals 1.",
+    "correct": true
+   },
+   {
+    "id": "arith-092",
+    "prompt": "What is 2 minus 21?",
+    "expected": "-19",
+    "output": " 2 - 21 equals 1.",
+    "correct": false
+   },
+   {
+    "id": "arith-093",
+    "prompt": "What is 2 times 19?",
+    "expected": "38",
+    "output": " 2 times 19 equals 38.",
+    "correct": true
+   },
+   {
+    "id": "arith-094",
+    "prompt": "What is 20 plus 20?",
+    "expected": "40",
+    "output": " 20 + 20 equals 40.",
+    "correct": true
+   },
+   {
+    "id": "arith-095",
+    "prompt": "What is 20 times 2?",
+    "expected": "40",
+    "output": " 20 times 2 equals 40.",
+    "correct": true
+   },
+   {
+    "id": "arith-096",
+    "prompt": "What is 20 times 5?",
+    "expected": "100",
+    "output": " 20 times 5 equals 100.",
+    "correct": true
+   },
+   {
+    "id": "arith-097",
+    "prompt": "What is 24 minus 2?",
+    "expected": "22",
+    "output": " 24 - 2 equals 22.",
+    "correct": true
+   },
+   {
+    "id": "arith-098",
+    "prompt": "What is 24 plus 27?",
+    "expected": "51",
+    "output": " 24 + 27 equals 51.",
+    "correct": true
+   },
+   {
+    "id": "arith-099",
+    "prompt": "What is 24 plus 8?",
+    "expected": "32",
+    "output": " 24 + 8 equals 32.",
+    "correct": true
+   },
+   {
+    "id": "arith-100",
+    "prompt": "What is 24 times 30?",
+    "expected": "720",
+    "output": " 24 times 30 equals 720.",
+    "correct": true
+   },
+   {
+    "id": "arith-101",
+    "prompt": "What is 25 minus 39?",
+    "expected": "-14",
+    "output": " 25 - 39 equals 6.",
+    "correct": false
+   },
+   {
+    "id": "arith-102",
+    "prompt": "What is 25 plus 39?",
+    "expected": "64",
+    "output": " 25 + 39 equals 64.",
+    "correct": true
+   },
+   {
+    "id": "arith-103",
+    "prompt": "What is 26 minus 24?",
+    "expected": "2",
+    "output": " 26 - 24 equals 4.",
+    "correct": false
+   },
+   {
+    "id": "arith-104",
+    "prompt": "What is 26 times 12?",
+    "expected": "312",
+    "output": " 26 times 12 equals 382.",
+    "correct": false
+   },
+   {
+    "id": "arith-105",
+    "prompt": "What is 27 plus 19?",
+    "expected": "46",
+    "output": " 27 + 19 equals 46.",
+    "correct": true
+   },
+   {
+    "id": "arith-106",
+    "prompt": "What is 28 plus 20?",
+    "expected": "48",
+    "output": " 28 + 20 equals 48.",
+    "correct": true
+   },
+   {
+    "id": "arith-107",
+    "prompt": "What is 29 minus 9?",
+    "expected": "20",
+    "output": " 29 - 9 equals 20.",
+    "correct": true
+   },
+   {
+    "id": "arith-108",
+    "prompt": "What is 29 plus 11?",
+    "expected": "40",
+    "output": " 29 + 11 equals 40.",
+    "correct": true
+   },
+   {
+    "id": "arith-109",
+    "prompt": "What is 29 plus 13?",
+    "expected": "42",
+    "output": " 29 + 13 equals 42.",
+    "correct": true
+   },
+   {
+    "id": "arith-110",
+    "prompt": "What is 3 minus 4?",
+    "expected": "-1",
+    "output": " 3 - 4 equals 9.",
+    "correct": false
+   },
+   {
+    "id": "arith-111",
+    "prompt": "What is 3 plus 28?",
+    "expected": "31",
+    "output": " 3 + 28 equals 21.",
+    "correct": false
+   },
+   {
+    "id": "arith-112",
+    "prompt": "What is 3 times 29?",
+    "expected": "87",
+    "output": " 3 times 29 equals 97.",
+    "correct": false
+   },
+   {
+    "id": "arith-113",
+    "prompt": "What is 3 times 32?",
+    "expected": "96",
+    "output": " 3 times 32 equals 96.",
+    "correct": true
+   },
+   {
+    "id": "arith-114",
+    "prompt": "What is 30 minus 4?",
+    "expected": "26",
+    "output": " 30 - 4 equals 26.",
+    "correct": true
+   },
+   {
+    "id": "arith-115",
+    "prompt": "What is 30 plus 3?",
+    "expected": "33",
+    "output": " 30 + 3 equals 33.",
+    "correct": true
+   },
+   {
+    "id": "arith-116",
+    "prompt": "What is 30 times 33?",
+    "expected": "990",
+    "output": " 30 times 33 equals 1090.",
+    "correct": false
+   },
+   {
+    "id": "arith-117",
+    "prompt": "What is 31 minus 3?",
+    "expected": "28",
+    "output": " 31 - 3 equals 28.",
+    "correct": true
+   },
+   {
+    "id": "arith-118",
+    "prompt": "What is 31 plus 23?",
+    "expected": "54",
+    "output": " 31 + 23 equals 54.",
+    "correct": true
+   },
+   {
+    "id": "arith-119",
+    "prompt": "What is 31 plus 40?",
+    "expected": "71",
+    "output": " 31 + 40 equals 71.",
+    "correct": true
+   },
+   {
+    "id": "arith-120",
+    "prompt": "What is 32 minus 32?",
+    "expected": "0",
+    "output": " 32 - 32 equals 0.",
+    "correct": true
+   },
+   {
+    "id": "arith-121",
+    "prompt": "What is 32 plus 23?",
+    "expected": "55",
+    "output": " 32 + 23 equals 55.",
+    "correct": true
+   },
+   {
+    "id": "arith-122",
+    "prompt": "What is 32 plus 8?",
+    "expected": "40",
+    "output": " 32 + 8 equals 30.",
+    "correct": false
+   },
+   {
+    "id": "arith-123",
+    "prompt": "What is 35 times 18?",
+    "expected": "630",
+    "output": " 35 times 18 equals 580.",
+    "correct": false
+   },
+   {
+    "id": "arith-124",
+    "prompt": "What is 36 minus 2?",
+    "expected": "34",
+    "output": " 36 - 2 equals 34.",
+    "correct": true
+   },
+   {
+    "id": "arith-125",
+    "prompt": "What is 36 minus 36?",
+    "expected": "0",
+    "output": " 36 - 36 equals 8.",
+    "correct": false
+   },
+   {
+    "id": "arith-126",
+    "prompt": "What is 36 plus 25?",
+    "expected": "61",
+    "output": " 36 + 25 equals 61.",
+    "correct": true
+   },
+   {
+    "id": "arith-127",
+    "prompt": "What is 36 times 10?",
+    "expected": "360",
+    "output": " 36 times 10 equals 360.",
+    "correct": true
+   },
+   {
+    "id": "arith-128",
+    "prompt": "What is 36 times 22?",
+    "expected": "792",
+    "output": " 36 times 22 equals 882.",
+    "correct": false
+   },
+   {
+    "id": "arith-129",
+    "prompt": "What is 37 times 17?",
+    "expected": "629",
+    "output": " 37 times 17 equals 729.",
+    "correct": false
+   },
+   {
+    "id": "arith-130",
+    "prompt": "What is 38 times 11?",
+    "expected": "418",
+    "output": " 38 times 11 equals 358.",
+    "correct": false
+   },
+   {
+    "id": "arith-131",
+    "prompt": "What is 39 minus 8?",
+    "expected": "31",
+    "output": " 39 - 8 equals 31.",
+    "correct": true
+   },
+   {
+    "id": "arith-132",
+    "prompt": "What is 39 plus 11?",
+    "expected": "50",
+    "output": " 39 + 11 equals 50.",
+    "correct": true
+   },
+   {
+    "id": "arith-133",
+    "prompt": "What is 4 times 29?",
+    "expected": "116",
+    "output": " 4 times 29 equals 116.",
+    "correct": true
+   },
+   {
+    "id": "arith-134",
+    "prompt": "What is 40 plus 9?",
+    "expected": "49",
+    "output": " 40 + 9 equals 49.",
+    "correct": true
+   },
+   {
+    "id": "arith-135",
+    "prompt": "What is 41 minus 4?",
+    "expected": "37",
+    "output": " 41 - 4 equals 37.",
+    "correct": true
+   },
+   {
+    "id": "arith-136",
+    "prompt": "What is 41 times 23?",
+    "expected": "943",
+    "output": " 41 times 23 equals 983.",
+    "correct": false
+   },
+   {
+    "id": "arith-137",
+    "prompt": "What is 42 plus 4?",
+    "expected": "46",
+    "output": " 42 + 4 equals 46.",
+    "correct": true
+   },
+   {
+    "id": "arith-138",
+    "prompt": "What is 44 times 16?",
+    "expected": "704",
+    "output": " 44 times 16 equals 674.",
+    "correct": false
+   },
+   {
+    "id": "arith-139",
+    "prompt": "What is 44 times 27?",
+    "expected": "1188",
+    "output": " 44 times 27 equals 1178.",
+    "correct": false
+   },
+   {
+    "id": "arith-140",
+    "prompt": "What is 46 plus 35?",
+    "expected": "81",
+    "output": " 46 + 35 equals 81.",
+    "correct": true
+   },
+   {
+    "id": "arith-141",
+    "prompt": "What is 47 minus 25?",
+    "expected": "22",
+    "output": " 47 - 25 equals 22.",
+    "correct": true
+   },
+   {
+    "id": "arith-142",
+    "prompt": "What is 48 minus 26?",
+    "expected": "22",
+    "output": " 48 - 26 equals 22.",
+    "correct": true
+   },
+   {
+    "id": "arith-143",
+    "prompt": "What is 49 plus 14?",
+    "expected": "63",
+    "output": " 49 + 14 equals 63.",
+    "correct": true
+   },
+   {
+    "id": "arith-144",
+    "prompt": "What is 5 plus 32?",
+    "expected": "37",
+    "output": " 5 + 32 equals 37.",
+    "correct": true
+   },
+   {
+    "id": "arith-145",
+    "prompt": "What is 50 plus 3?",
+    "expected": "53",
+    "output": " 50 + 3 equals 53.",
+    "correct": true
+   },
+   {
+    "id": "arith-146",
+    "prompt": "What is 51 minus 36?",
+    "expected": "15",
+    "output": " 51 - 36 equals 15.",
+    "correct": true
+   },
+   {
+    "id": "arith-147",
+    "prompt": "What is 51 plus 15?",
+    "expected": "66",
+    "output": " 51 + 15 equals 66.",
+    "correct": true
+   },
+   {
+    "id": "arith-148",
+    "prompt": "What is 51 plus 19?",
+    "expected": "70",
+    "output": " 51 + 19 equals 70.",
+    "correct": true
+   },
+   {
+    "id": "arith-149",
+    "prompt": "What is 53 minus 5?",
+    "expected": "48",
+    "output": " 53 - 5 equals 48.",
+    "correct": true
+   },
+   {
+    "id": "arith-150",
+    "prompt": "What is 55 plus 10?",
+    "expected": "65",
+    "output": " 55 + 10 equals 65.",
+    "correct": true
+   },
+   {
+    "id": "arith-151",
+    "prompt": "What is 55 plus 8?",
+    "expected": "63",
+    "output": " 55 + 8 equals 63.",
+    "correct": true
+   },
+   {
+    "id": "arith-152",
+    "prompt": "What is 55 times 14?",
+    "expected": "770",
+    "output": " 55 times 14 equals 780.",
+    "correct": false
+   },
+   {
+    "id": "arith-153",
+    "prompt": "What is 57 minus 33?",
+    "expected": "24",
+    "output": " 57 - 33 equals 24.",
+    "correct": true
+   },
+   {
+    "id": "arith-154",
+    "prompt": "What is 57 minus 36?",
+    "expected": "21",
+    "output": " 57 - 36 equals 21.",
+    "correct": true
+   },
+   {
+    "id": "arith-155",
+    "prompt": "What is 58 minus 25?",
+    "expected": "33",
+    "output": " 58 - 25 equals 33.",
+    "correct": true
+   },
+   {
+    "id": "arith-156",
+    "prompt": "What is 58 plus 28?",
+    "expected": "86",
+    "output": " 58 + 28 equals 86.",
+    "correct": true
+   },
+   {
+    "id": "arith-157",
+    "prompt": "What is 58 times 33?",
+    "expected": "1914",
+    "output": " 58 times 33 equals 1984.",
+    "correct": false
+   },
+   {
+    "id": "arith-158",
+    "prompt": "What is 59 plus 12?",
+    "expected": "71",
+    "output": " 59 + 12 equals 71.",
+    "correct": true
+   },
+   {
+    "id": "arith-159",
+    "prompt": "What is 59 times 30?",
+    "expected": "1770",
+    "output": " 59 times 30 equals 1770.",
+    "correct": true
+   },
+   {
+    "id": "arith-160",
+    "prompt": "What is 6 minus 36?",
+    "expected": "-30",
+    "output": " 6 - 36 equals 1.",
+    "correct": false
+   },
+   {
+    "id": "arith-161",
+    "prompt": "What is 6 times 14?",
+    "expected": "84",
+    "output": " 6 times 14 equals 84.",
+    "correct": true
+   },
+   {
+    "id": "arith-162",
+    "prompt": "What is 6 times 30?",
+    "expected": "180",
+    "output": " 6 times 30 equals 180.",
+    "correct": true
+   },
+   {
+    "id": "arith-163",
+    "prompt": "What is 60 minus 28?",
+    "expected": "32",
+    "output": " 60 - 28 equals 32.",
+    "correct": true
+   },
+   {
+    "id": "arith-164",
+    "prompt": "What is 60 plus 29?",
+    "expected": "89",
+    "output": " 60 + 29 equals 89.",
+    "correct": true
+   },
+   {
+    "id": "arith-165",
+    "prompt": "What is 61 minus 27?",
+    "expected": "34",
+    "output": " 61 - 27 equals 34.",
+    "correct": true
+   },
+   {
+    "id": "arith-166",
+    "prompt": "What is 61 minus 4?",
+    "expected": "57",
+    "output": " 61 - 4 equals 57.",
+    "correct": true
+   },
+   {
+    "id": "arith-167",
+    "prompt": "What is 61 plus 7?",
+    "expected": "68",
+    "output": " 61 + 7 equals 68.",
+    "correct": true
+   },
+   {
+    "id": "arith-168",
+    "prompt": "What is 61 times 11?",
+    "expected": "671",
+    "output": " 61 times 11 equals 771.",
+    "correct": false
+   },
+   {
+    "id": "arith-169",
+    "prompt": "What is 62 minus 16?",
+    "expected": "46",
+    "output": " 62 - 16 equals 46.",
+    "correct": true
+   },
+   {
+    "id": "arith-170",
+    "prompt": "What is 63 times 40?",
+    "expected": "2520",
+    "output": " 63 times 40 equals 2520.",
+    "correct": true
+   },
+   {
+    "id": "arith-171",
+    "prompt": "What is 65 plus 23?",
+    "expected": "88",
+    "output": " 65 + 23 equals 88.",
+    "correct": true
+   },
+   {
+    "id": "arith-172",
+    "prompt": "What is 65 plus 36?",
+    "expected": "101",
+    "output": " 65 + 36 equals 101.",
+    "correct": true
+   },
+   {
+    "id": "arith-173",
+    "prompt": "What is 66 minus 25?",
+    "expected": "41",
+    "output": " 66 - 25 equals 41.",
+    "correct": true
+   },
+   {
+    "id": "arith-174",
+    "prompt": "What is 69 minus 13?",
+    "expected": "56",
+    "output": " 69 - 13 equals 56.",
+    "correct": true
+   },
+   {
+    "id": "arith-175",
+    "prompt": "What is 69 times 17?",
+    "expected": "1173",
+    "output": " 69 times 17 equals 1063.",
+    "correct": false
+   },
+   {
+    "id": "arith-176",
+    "prompt": "What is 69 times 23?",
+    "expected": "1587",
+    "output": " 69 times 23 equals 1587.",
+    "correct": true
+   },
+   {
+    "id": "arith-177",
+    "prompt": "What is 7 times 16?",
+    "expected": "112",
+    "output": " 7 times 16 equals 102.",
+    "correct": false
+   },
+   {
+    "id": "arith-178",
+    "prompt": "What is 70 minus 1?",
+    "expected": "69",
+    "output": " 70 - 1 equals 69.",
+    "correct": true
+   },
+   {
+    "id": "arith-179",
+    "prompt": "What is 72 plus 17?",
+    "expected": "89",
+    "output": " 72 + 17 equals 89.",
+    "correct": true
+   },
+   {
+    "id": "arith-180",
+    "prompt": "What is 72 plus 24?",
+    "expected": "96",
+    "output": " 72 + 24 equals 96.",
+    "correct": true
+   },
+   {
+    "id": "arith-181",
+    "prompt": "What is 73 times 32?",
+    "expected": "2336",
+    "output": " 73 times 32 equals 2286.",
+    "correct": false
+   },
+   {
+    "id": "arith-182",
+    "prompt": "What is 74 plus 32?",
+    "expected": "106",
+    "output": " 74 + 32 equals 106.",
+    "correct": true
+   },
+   {
+    "id": "arith-183",
+    "prompt": "What is 74 plus 40?",
+    "expected": "114",
+    "output": " 74 + 40 equals 114.",
+    "correct": true
+   },
+   {
+    "id": "arith-184",
+    "prompt": "What is 74 times 40?",
+    "expected": "2960",
+    "output": " 74 times 40 equals 2960.",
+    "correct": true
+   },
+   {
+    "id": "arith-185",
+    "prompt": "What is 75 minus 20?",
+    "expected": "55",
+    "output": " 75 - 20 equals 55.",
+    "correct": true
+   },
+   {
+    "id": "arith-186",
+    "prompt": "What is 75 plus 21?",
+    "expected": "96",
+    "output": " 75 + 21 equals 96.",
+    "correct": true
+   },
+   {
+    "id": "arith-187",
+    "prompt": "What is 75 plus 37?",
+    "expected": "112",
+    "output": " 75 + 37 equals 112.",
+    "correct": true
+   },
+   {
+    "id": "arith-188",
+    "prompt": "What is 76 minus 2?",
+    "expected": "74",
+    "output": " 76 - 2 equals 74.",
+    "correct": true
+   },
+   {
+    "id": "arith-189",
+    "prompt": "What is 76 minus 39?",
+    "expected": "37",
+    "output": " 76 - 39 equals 37.",
+    "correct": true
+   },
+   {
+    "id": "arith-190",
+    "prompt": "What is 77 plus 2?",
+    "expected": "79",
+    "output": " 77 + 2 equals 79.",
+    "correct": true
+   },
+   {
+    "id": "arith-191",
+    "prompt": "What is 78 plus 17?",
+    "expected": "95",
+    "output": " 78 + 17 equals 95.",
+    "correct": true
+   },
+   {
+    "id": "arith-192",
+    "prompt": "What is 78 plus 30?",
+    "expected": "108",
+    "output": " 78 + 30 equals 108.",
+    "correct": true
+   },
+   {
+    "id": "arith-193",
+    "prompt": "What is 78 times 1?",
+    "expected": "78",
+    "output": " 78 times 1 equals 78.",
+    "correct": true
+   },
+   {
+    "id": "arith-194",
+    "prompt": "What is 79 plus 7?",
+    "expected": "86",
+    "output": " 79 + 7 equals 86.",
+    "correct": true
+   },
+   {
+    "id": "arith-195",
+    "prompt": "What is 8 plus 18?",
+    "expected": "26",
+    "output": " 8 + 18 equals 26.",
+    "correct": true
+   },
+   {
+    "id": "arith-196",
+    "prompt": "What is 8 plus 23?",
+    "expected": "31",
+    "output": " 8 + 23 equals 31.",
+    "correct": true
+   },
+   {
+    "id": "arith-197",
+    "prompt": "What is 8 plus 3?",
+    "expected": "11",
+    "output": " 8 + 3 equals 11.",
+    "correct": true
+   },
+   {
+    "id": "arith-198",
+    "prompt": "What is 80 minus 2?",
+    "expected": "78",
+    "output": " 80 - 2 equals 78.",
+    "correct": true
+   },
+   {
+    "id": "arith-199",
+    "prompt": "What is 80 plus 30?",
+    "expected": "110",
+    "output": " 80 + 30 equals 110.",
+    "correct": true
+   }
+  ]
+ },
+ "public": {
+  "tasks": {
+   "hellaswag": {
+    "name": "HellaSwag",
+    "split": "validation",
+    "n": 10042,
+    "chance": 0.25,
+    "acc": 0.2991435968930492,
+    "acc_norm": 0.32214698267277436,
+    "examples": [
+     {
+      "item": 1653,
+      "correct": false,
+      "text": "Capoeira: Two men are doing martial arts with others around them watching. Many other men are shown doing several flips and tricks around each other. Two men\n\nare shown hitting people to give them an out and another man joins in.\nare joined by a woman. — Chat 0.4 picked\nflip near each other while others around them watch. — correct answer\nstand on a mat while a man is bartending around them."
+     },
+     {
+      "item": 2132,
+      "correct": true,
+      "text": "Running a marathon: A weather map is shown for a second, then two news women sitting at a desk. Several people are shown warming up for a race. A gun is fired, and the race begins. We\n\nsee one great race, following by children on horseback riding and winning.\ngo back to the women in the news room, talking. — correct answer, Chat 0.4 picked\nthen see a game of volleyball being played as matches are played.\nsee still images of teams playing field hockey.\n\nWith the length adjustment, the model got it wrong on this item."
+     },
+     {
+      "item": 5062,
+      "correct": false,
+      "text": "Personal Care and Style: How to air dry oneself after showering. Wring out your hair. If you have long hair, wring the water out of it with a twisting or squeezing motion. To do this, collect all your hair together and drape over one shoulder.\n\nStraighten your hair if it is straight or wavy. If you hair has long hair, this can mean that it is wavy, not straight. — Chat 0.4 picked\nThe other side of your head should hang over the edge of the shower or sink. This should not be left hanging down, or you will create unattractive, unsightly dampness.\nMake sure that your ponytail is still securely in place. Remember that hair will gather when dry without drying when wet.\nThen grab your hair and twist it in order to help squeeze out any excess water and prevent dripping. It is best to do this while still in the shower so that the water goes down the drain and does not make the bathroom floor wet and slippery. — correct answer\n\nWith the length adjustment, the model got it right on this item."
+     },
+     {
+      "item": 7082,
+      "correct": true,
+      "text": "Computers and Electronics: How to create your own sisters club. Make sure you have sisters. Have at least one sister and hope they're younger than you because the older sisters probably will be too busy.. Call them to your room or any other private place.\n\nTell them you want to create a club. Then ask them if they want to join. — correct answer, Chat 0.4 picked\nMake sure they are not angry or hurt but respectful.. Say things like \" there you go playing video games with your steelix \" and they will get the hint and will leave.\nThey might notice that you're there and kick you out!. Have them become pledging sisters with you. Maybe they wouldn't be good at this yet but maybe they will be better at joining it later.\nJust get into the room you want to invite your sisters to. Your siblings will likely want to help you tell them about your club."
+     },
+     {
+      "item": 8408,
+      "correct": false,
+      "text": "Personal Care and Style: How to cheaply dye your hair a wacky color. Start with clean, damp hair. Wash your hair thoroughly, to make sure it is free of all styling products.. Put on latex gloves.\n\nBoth kool-aid and beets will stain your hands if you don't wear gloves.. Rub petroleum jelly along your hairline. — correct answer\nIt helps to feel free of residue, since latex and acrylic work better than gel.. Mix about one tablespoon of baking soda and three tablespoons of olive oil in a mixing bowl, until blended.\nLatex gloves help protect your hands. Leave them on your hands for at least one minute at a time. — Chat 0.4 picked\nApplying latex gloves beforehand can help to avoid dripping. Cut up the gloves and throw them away before doing this."
+     }
+    ]
+   },
+   "arc_easy": {
+    "name": "ARC-Easy",
+    "split": "test",
+    "n": 2376,
+    "chance": 0.25016133557800224,
+    "acc": 0.4739057239057239,
+    "acc_norm": 0.4313973063973064,
+    "examples": [
+     {
+      "item": 399,
+      "correct": false,
+      "text": "Question: A metal spoon and a wooden spoon are used to stir a pot of hot soup. After a few minutes, the metal spoon feels hotter than the wooden spoon. What explains this? Answer:\n\nMetal is always hotter than wood. — Chat 0.4 picked\nMetal conducts heat better than wood. — correct answer\nMetal conducts electricity better than wood.\nMetal heats up the water better than the wood."
+     },
+     {
+      "item": 604,
+      "correct": true,
+      "text": "Question: When salt is added to ice, the ice begins to melt because the salt Answer:\n\nraises the freezing point.\nlowers the freezing point. — correct answer, Chat 0.4 picked\nraises the boiling point.\nlowers the boiling point."
+     },
+     {
+      "item": 1181,
+      "correct": false,
+      "text": "Question: The Earth's equator receives more direct sunlight than the regions to its north and south. This distribution of sunlight accounts directly for which phenomenon? Answer:\n\nThe westward deflection of equatorial winds.\nThe movement of rising air currents away from the equator. — correct answer\nThe rotation of storm systems. — Chat 0.4 picked\nThe formation of calm \"eyes\" in the centers of cyclones.\n\nWith the length adjustment, the model got it right on this item."
+     },
+     {
+      "item": 1762,
+      "correct": true,
+      "text": "Question: Dr. Wagner is investigating a newly discovered, disease-causing agent. She determines that one structure in the agent is double-stranded RNA. What kind of agent is Dr. Wagner studying? Answer:\n\na virus — correct answer, Chat 0.4 picked\na protist\na fungus\na bacterium\n\nWith the length adjustment, the model got it wrong on this item."
+     },
+     {
+      "item": 1990,
+      "correct": false,
+      "text": "Question: How does the energy in each trophic level of an energy pyramid compare to the energy in the preceding level? Answer:\n\nIt has about 5% of the energy from the level below it.\nIt has about 10% of the energy from the level below it. — correct answer\nIt has about 15% of the energy from the level below it.\nIt has about 20% of the energy from the level below it. — Chat 0.4 picked"
+     }
+    ]
+   },
+   "arc_challenge": {
+    "name": "ARC-Challenge",
+    "split": "test",
+    "n": 1172,
+    "chance": 0.25015642775881686,
+    "acc": 0.2175767918088737,
+    "acc_norm": 0.2508532423208191,
+    "examples": [
+     {
+      "item": 194,
+      "correct": false,
+      "text": "Question: Students want to compare rainfall data collected from the homes of different students in the area. What is one way the students can reduce the possibility of uncontrolled variables affecting their data? Answer:\n\nby checking their rain gauges hourly\nby using identical rain gauges in each location — correct answer\nby collecting temperature data along with rainfall — Chat 0.4 picked\nby collecting rainfall data while it is raining"
+     },
+     {
+      "item": 305,
+      "correct": true,
+      "text": "Question: When a dog sees a cat, a message travels from the dog's eyes to the dog's Answer:\n\nbrain — correct answer, Chat 0.4 picked\nnose\npaws\nmuscles\n\nWith the length adjustment, the model got it wrong on this item."
+     },
+     {
+      "item": 582,
+      "correct": false,
+      "text": "Question: Which is a chemical change? Answer:\n\nfrying an egg — correct answer\nboiling water — Chat 0.4 picked\nbreaking a glass cup\ncrushing a piece of bread"
+     },
+     {
+      "item": 893,
+      "correct": true,
+      "text": "Question: How does the speed of radio waves compare with the speed of infrared waves? Answer:\n\nRadio waves travel faster.\nInfrared waves travel faster.\nThey both travel at the same speed. — correct answer, Chat 0.4 picked\nThe wave speed varies with their frequency."
+     },
+     {
+      "item": 983,
+      "correct": false,
+      "text": "Question: Which of the following is least likely to allow electricity to flow? Answer:\n\naluminum\ncopper\nplastic — correct answer\nwater — Chat 0.4 picked"
+     }
+    ]
+   },
+   "piqa": {
+    "name": "PIQA",
+    "split": "validation",
+    "n": 1838,
+    "chance": 0.5,
+    "acc": 0.6284004352557128,
+    "acc_norm": 0.6131664853101197,
+    "examples": [
+     {
+      "item": 324,
+      "correct": false,
+      "text": "Question: how do you put a stamp on a t-shirt? Answer:\n\nyou glue it on. — Chat 0.4 picked\nyou iron it on. — correct answer"
+     },
+     {
+      "item": 444,
+      "correct": true,
+      "text": "Question: Removing small scratches in the finish of wooden furniture. Answer:\n\nUse a fine brush to apply shoe dye into the scratch. — correct answer, Chat 0.4 picked\nMix equal parts lemon juice and olive oil and using a clean lint cloth, apply and rub in the direction of scratch until it not visible anymore.\n\nWith the length adjustment, the model got it wrong on this item."
+     },
+     {
+      "item": 938,
+      "correct": false,
+      "text": "Question: How to make Oh Henry Candy bar Ice cream at home. Answer:\n\nIn a large bowl combine 4 cups half and half (Or light cream)1 1/2 cups sugar, and 1 tablespoon vanilla. Stir until sugar dissolves. Stir in 2 cups whipping cream. Chill in refrigerator for 1 hour. Freeze in 4 or 5 quart Ice cream freezer according to manufacturers directions. After freezing for 20 … — correct answer\nIn a large bowl combine 4 cups half and half (Or light cream)1 1/2 cups sugar, and 1 tablespoon vanilla. Stir until sugar dissolves. Stir in 2 cups Garlic Butter. Chill in refrigerator for 1 hour. Freeze in 4 or 5 quart Ice cream freezer according to manufacturers directions. After freezing for 20 … — Chat 0.4 picked\n\nWith the length adjustment, the model got it right on this item."
+     },
+     {
+      "item": 1380,
+      "correct": true,
+      "text": "Question: How to make Sound Waves on a Speaker: Goo Dance Party Answer:\n\nTo make a Goo Dance Party with Soundwaves on a Speaker, first stretch plastic wrap loosely over a subwoofer speaker and fasten it with a rubber band. Don't make the plastic wrap too tight, it should have some give. — correct answer, Chat 0.4 picked\nTo make a Goo Dance Party with Soundwaves on a Speaker, first stretch plastic wrap loosely over a subwoofer speaker and fasten it with a X-acto Knife. Don't make the plastic wrap too tight, it should have some give."
+     },
+     {
+      "item": 1509,
+      "correct": false,
+      "text": "Question: how to keep plastic wrap from folding on itself Answer:\n\nput the plastic wrap in the fridge, as the cold plastic will be easier to work with. — correct answer\nput the plastic wrap in the microwave, as the hot plastic will be easier to work with. — Chat 0.4 picked"
+     }
+    ]
+   },
+   "winogrande": {
+    "name": "WinoGrande",
+    "split": "validation",
+    "n": 1267,
+    "chance": 0.5,
+    "acc": 0.4861878453038674,
+    "acc_norm": null,
+    "examples": [
+     {
+      "item": 230,
+      "correct": false,
+      "text": "My face was more familiar than it was at the bar than the gym because I went to the _ very rarely.\n\nbar — Chat 0.4 picked\ngym — correct answer"
+     },
+     {
+      "item": 304,
+      "correct": true,
+      "text": "Steven helped Derrick do research on the paper because _ did not have access to the internet.\n\nSteven\nDerrick — correct answer, Chat 0.4 picked"
+     },
+     {
+      "item": 662,
+      "correct": false,
+      "text": "The library always had more books than computers, most likely because the _ are smaller.\n\nbooks — correct answer\ncomputers — Chat 0.4 picked"
+     },
+     {
+      "item": 922,
+      "correct": true,
+      "text": "Much to the dismay of Christopher, Jeffrey learned of their evil plan, and _ was stopped before it succeeded.\n\nChristopher — correct answer, Chat 0.4 picked\nJeffrey"
+     },
+     {
+      "item": 1072,
+      "correct": false,
+      "text": "The dress could use either velcro or a zipper to close, the _ would last longer.\n\nvelcro — Chat 0.4 picked\nzipper — correct answer"
+     }
+    ]
+   },
+   "lambada_openai": {
+    "name": "LAMBADA (OpenAI)",
+    "split": "test",
+    "n": 5153,
+    "chance": null,
+    "acc": 0.3299049097613041,
+    "acc_norm": null,
+    "examples": [
+     {
+      "item": 832,
+      "correct": false,
+      "text": "When he'd been close to her in that alley, when her body had been pressed against his, the scent of sweet honey had teased his nose. So maybe he wanted to catch that scent again. Or maybe he just wanted to be closer to her. \"Ditch any lovers lately?\" Saxon asked her because a woman like her, she'd have plenty of ___\n\nExpected last word: lovers. Chat 0.4 did not predict this word exactly."
+     },
+     {
+      "item": 1266,
+      "correct": true,
+      "text": "I guess I never thought I'd love someone more than I feared fire, but I was wrong.\" \"So, you love him?\" asked Lexi. Her dark eyes dropped to the floor like she couldn't stand to look at Helen. \"I do. So much.\" After a brief silence, Lexi said, \"I'm happy for you, ___\n\nExpected last word: Helen. Chat 0.4 predicted this word exactly."
+     },
+     {
+      "item": 2574,
+      "correct": false,
+      "text": "When she came up for air, Ethan had stopped in the center of the pool. The golden lights reflected off his cheekbones, showing off his slicked-back hair, angular face, and broad, golden shoulders. Ethan caught her eye and smiled back, but Emma quickly looked away. She didn't want him to think she was ___\n\nExpected last word: staring. Chat 0.4 did not predict this word exactly."
+     },
+     {
+      "item": 3869,
+      "correct": true,
+      "text": "A straight bladed one, like a stiletto or a Medieval dagger. Perhaps we could get that in Medina as well.\" By this time their belongings were loaded into the car. \"Are you driving first or shall I?\" Gill asked Alan and Manjy. \"I'd rather navigate,\" said ___\n\nExpected last word: Alan. Chat 0.4 predicted this word exactly."
+     },
+     {
+      "item": 4290,
+      "correct": false,
+      "text": "Finally, though, I decide it'll make me look suspicious if I don't, so I gently connect my hand with his and shake it politely and a shiver goes down my spine. Do I know him? \"I'm Maddie Asherford,\" I say. \"It's nice to meet you ___\n\nExpected last word: Maddie. Chat 0.4 did not predict this word exactly."
+     }
+    ]
+   },
+   "boolq": {
+    "name": "BoolQ",
+    "split": "validation",
+    "n": 3270,
+    "chance": 0.5,
+    "acc": 0.6021406727828746,
+    "acc_norm": null,
+    "examples": [
+     {
+      "item": 525,
+      "correct": false,
+      "text": "Canadian dollar -- The Canadian dollar (symbol: $; code: CAD; French: dollar canadien) is the currency of Canada. It is abbreviated with the dollar sign $, or sometimes Can$ or C$ to distinguish it from other dollar-denominated currencies. It is divided into 100 cents (¢). Question: are canadian dollars the same as american dollars? Answer:\n\nno — correct answer\nyes — Chat 0.4 picked"
+     },
+     {
+      "item": 854,
+      "correct": true,
+      "text": "Polar route -- A polar route is an aircraft route across the uninhabited polar ice cap regions. The term ``polar route'' was originally applied to great circle routes between Europe and the west coast of North America in the 1950s. Question: do flight paths go over the north pole? Answer:\n\nno\nyes — correct answer, Chat 0.4 picked"
+     },
+     {
+      "item": 1659,
+      "correct": false,
+      "text": "Equivalence point -- The endpoint (related to, but not the same as the equivalence point) refers to the point at which the indicator changes colour in a colourimetric titration. Question: is end point the same as equivalence point? Answer:\n\nno — correct answer\nyes — Chat 0.4 picked"
+     },
+     {
+      "item": 2466,
+      "correct": true,
+      "text": "Ireland's Got Talent -- After the first series aired, the show began airing in the United Kingdom on 5Star. Question: can i watch ireland's got talent in england? Answer:\n\nno\nyes — correct answer, Chat 0.4 picked"
+     },
+     {
+      "item": 2651,
+      "correct": false,
+      "text": "Egg tooth -- Kiwis lack an egg tooth, instead using their legs and beak to break through a relatively thin eggshell. The superprecocial megapodes possess an egg tooth in their early embryonic development, but instead use their claws during hatching. Question: do all baby birds have an egg tooth? Answer:\n\nno — correct answer\nyes — Chat 0.4 picked"
+     }
+    ]
+   },
+   "sciq": {
+    "name": "SciQ",
+    "split": "test",
+    "n": 1000,
+    "chance": 0.25,
+    "acc": 0.788,
+    "acc_norm": 0.713,
+    "examples": [
+     {
+      "item": 182,
+      "correct": false,
+      "text": "Lampreys Lampreys lack scales but have fins and a partial backbone. Their mouth is surrounded by a large round sucker with teeth. They use the sucker to suck the blood of other fish. lampreys. Question: Which fish has a round sucker used to suck the blood of other fish? Answer:\n\nshark — Chat 0.4 picked\nabalone\nmoray\nlamprey — correct answer"
+     },
+     {
+      "item": 257,
+      "correct": true,
+      "text": "The skeletal system makes blood cells. Most blood cells are produced inside certain types of bones. Question: What cells does the skeletal system make? Answer:\n\nOsteoclast\nDendritic cells\nbrain cells\nblood cells — correct answer, Chat 0.4 picked\n\nWith the length adjustment, the model got it wrong on this item."
+     },
+     {
+      "item": 534,
+      "correct": false,
+      "text": "Topographic maps reveal the shape of a landscape. Elevations indicate height above sea level. Question: What type of map reveals the shape of a landscape? Answer:\n\nmeteorological\ngeologic\ngeographic — Chat 0.4 picked\ntopographic — correct answer"
+     },
+     {
+      "item": 751,
+      "correct": true,
+      "text": "Pedalfer is the soil common in deciduous forests. Pedalfer is dark brown and fertile. Question: What soil is common in deciduous forests? Answer:\n\nsandy soil\nxerophyte\nloam\npedalfer — correct answer, Chat 0.4 picked"
+     },
+     {
+      "item": 822,
+      "correct": false,
+      "text": "Question: What form of reproduction creates offspring that are genetically identical to the parent? Answer:\n\nmicroscopic\nprimitive\nsexual — Chat 0.4 picked\nasexual — correct answer"
+     }
+    ]
+   }
+  },
+  "raw": "evals/bloom-benchmark-v0.1/results/external-lm-eval-chat-0.4-samples.jsonl.gz"
+ }
+}

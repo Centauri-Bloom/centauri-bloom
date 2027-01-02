@@ -1,0 +1,62 @@
+{
+ "schema_version": 1,
+ "models": [
+  {
+   "id": "baseline-14m-2026-11-25",
+   "file": "results/baseline-14m-2026-11-25.json"
+  },
+  {
+   "id": "chat-0.3-session-5",
+   "file": "results/chat-0.3-session-5.json"
+  },
+  {
+   "id": "chat-0.4",
+   "file": "results/chat-0.4.json"
+  }
+ ],
+ "public_references": [
+  {
+   "model": "GPT-2 small (124M)",
+   "url": "https://huggingface.co/openai-community/gpt2",
+   "scores": {
+    "lambada_openai": 0.45990000000000003
+   }
+  },
+  {
+   "model": "Pythia 160M",
+   "url": "https://github.com/EleutherAI/pythia/blob/main/evals/pythia-v1/pythia-160m/zero-shot/160m_step143000.json",
+   "scores": {
+    "arc_easy": 0.435,
+    "arc_challenge": 0.188,
+    "piqa": 0.627,
+    "winogrande": 0.531,
+    "lambada_openai": 0.32799999999999996,
+    "sciq": 0.741
+   }
+  },
+  {
+   "model": "OPT-125M",
+   "url": "https://arxiv.org/abs/2402.14905",
+   "scores": {
+    "hellaswag": 0.311,
+    "arc_easy": 0.413,
+    "arc_challenge": 0.252,
+    "piqa": 0.62,
+    "winogrande": 0.508,
+    "boolq": 0.575
+   }
+  },
+  {
+   "model": "MobileLLM-125M",
+   "url": "https://arxiv.org/abs/2402.14905",
+   "scores": {
+    "hellaswag": 0.389,
+    "arc_easy": 0.439,
+    "arc_challenge": 0.271,
+    "piqa": 0.653,
+    "winogrande": 0.531,
+    "boolq": 0.602
+   }
+  }
+ ]
+}
