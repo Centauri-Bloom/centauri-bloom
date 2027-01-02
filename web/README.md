@@ -1,7 +1,7 @@
 # Bloom Hub
 
 Bloom Hub runs inference in the browser. The default is the newest Bloom chat
-model (today, the newest Chat 0.3 fine-tune). The Chat fine-tunes are all Chat 0.3 versions (labelled by HF PR). Every Bloom version stays selectable in the
+model (today, Bloom Chat 0.4 on the deployed site). The deployed build in personal-site applies a patch to add Chat 0.4; the client source in this directory still lists Chat 0.3 versions. All 100M chat fine-tunes are Chat 0.3 versions (labelled by HF PR). Every Bloom version stays selectable in the
 model picker. If no chat model is found, the default falls back to the newest
 Text model. The picker also offers six WebLLM models
 on devices with compatible WebGPU support.
