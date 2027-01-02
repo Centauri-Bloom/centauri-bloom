@@ -16,13 +16,19 @@ from bloom.rft import (
 )
 
 REPO_ID = "Centauri-Bloom/Bloom-Text-0.1"
-TEXT_REPOS = {"14M": REPO_ID, "50M": "Centauri-Bloom/Bloom-Text-0.2", "98M": "Centauri-Bloom/Bloom-Text-0.3"}
-CHAT_REPOS = {"14M": "Centauri-Bloom/Bloom-Chat-0.1", "50M": "Centauri-Bloom/Bloom-Chat-0.2", "98M": "Centauri-Bloom/Bloom-Chat-0.3"}
+TEXT_REPOS = {"14M": REPO_ID, "50M": "Centauri-Bloom/Bloom-Text-0.2", "98M": "Centauri-Bloom/Bloom-Text-0.3",
+              "200M": "Centauri-Bloom/Bloom-Text-0.4"}
+CHAT_REPOS = {"14M": "Centauri-Bloom/Bloom-Chat-0.1", "50M": "Centauri-Bloom/Bloom-Chat-0.2", "98M": "Centauri-Bloom/Bloom-Chat-0.3",
+              "200M": "Centauri-Bloom/Bloom-Chat-0.4"}
 TARGET_REPOS = TEXT_REPOS
 CONFIG_50M = "configs/bloom-0.2-50m.json"
 CONFIG_98M = "configs/bloom-0.3-98m.json"
 PARAM_COUNT_50M = 54_807_040
 PARAM_COUNT_98M = 98_425_344
+CONFIG_200M = "configs/bloom-0.4-200m.json"
+PARAM_COUNT_200M = 197_655_552
+# Model sizes that fine-tune from an existing checkpoint with the 50M/98M recipe (batch 8 x accum 4, lr 5e-5).
+LARGE_SIZES = ("50M", "98M", "200M")
 PRETRAIN_CONTINUE_STAGE = "pretrain-continue"
 PRETRAIN_CONTINUE_LR = 1e-4
 
@@ -52,9 +58,9 @@ def target_repo(model_size, recipe, stage="sft"):
             raise ValueError("Rejection sampling is implemented for Bloom-Chat-0.2 (50M) only.")
         return CHAT_REPOS["50M"]
     if model_size not in TEXT_REPOS or recipe not in RECIPES:
-        raise ValueError("Choose 14M, 50M or 98M and a known dataset.")
+        raise ValueError("Choose 14M, 50M, 98M or 200M and a known dataset.")
     track, _ = RECIPES[recipe]
-    if track == "instruction-tuning" and (model_size in ("50M", "98M") or recipe in INSTRUCT_MIXES):
+    if track == "instruction-tuning" and (model_size in ("50M", "98M", "200M") or recipe in INSTRUCT_MIXES):
         return CHAT_REPOS[model_size]
     return TEXT_REPOS[model_size]
 
@@ -241,6 +247,14 @@ def load_local_parent(path, model_size, repo_dir):
             raise ValueError("PARENT_RUN_DIR is not the 98M Bloom-0.3 config.")
         if pm.get("parameters") not in (None, PARAM_COUNT_98M):
             raise ValueError("PARENT_RUN_DIR is not a 98.4M checkpoint.")
+    elif model_size=="200M":
+        expected = load_model_config(Path(repo_dir)/CONFIG_200M)
+        shape = (cfg.vocab_size,cfg.context,cfg.width,cfg.heads,cfg.layers)
+        want = tuple(expected[k] for k in ("vocab_size","context","width","heads","layers"))
+        if shape!=want:
+            raise ValueError("PARENT_RUN_DIR is not the 200M Bloom-0.4 config.")
+        if pm.get("parameters") not in (None, PARAM_COUNT_200M):
+            raise ValueError("PARENT_RUN_DIR is not a 197.7M checkpoint.")
     elif (cfg.width, cfg.layers)==(640, 10):
         raise ValueError("PARENT_RUN_DIR looks like the 50M model; set MODEL to 50M.")
     revision = "local:"+path.name+":"+digest
@@ -306,7 +320,9 @@ def run_training(api, recipe, steps, repo_dir, out_dir, jaron_path=None, recover
             stage=stage, rft_mode=rft_mode, rft_train=rft_train, rft_samples=rft_samples,
             rft_max_new=rft_max_new, rft_temperature=rft_temperature, gsm8k_rows=gsm8k_rows)
     if model_size not in TEXT_REPOS or recipe not in RECIPES or type(steps) is not int or not 1<=steps<=10000:
-        raise ValueError("Choose 14M or 50M, a known dataset, and 1–10,000 steps.")
+        raise ValueError("Choose 14M, 50M, 98M or 200M, a known dataset, and 1–10,000 steps.")
+    if model_size == "200M" and (stage != "sft" or is_pretrain_recipe(recipe)):
+        raise ValueError("200M (Bloom 0.4) supports instruction fine-tuning (SFT) only.")
     if stage == PRETRAIN_CONTINUE_STAGE:
         if model_size != "50M":
             raise ValueError("pretrain-continue is implemented for Bloom-Text-0.2 (50M) only.")
@@ -348,7 +364,7 @@ def run_training(api, recipe, steps, repo_dir, out_dir, jaron_path=None, recover
     out.mkdir(parents=True,exist_ok=True)
     track,_ = RECIPES[recipe]
     instruction = track=="instruction-tuning"
-    from_scratch = model_size in ("50M", "98M") and not instruction and stage != PRETRAIN_CONTINUE_STAGE
+    from_scratch = model_size in LARGE_SIZES and not instruction and stage != PRETRAIN_CONTINUE_STAGE
     target_repo_id = target_repo(model_size, recipe)
     # Always read the canonical 14M tokenizer; never write back to Bloom-Text-0.1.
     tokenizer_revision = api.model_info(REPO_ID).sha
@@ -385,14 +401,14 @@ def run_training(api, recipe, steps, repo_dir, out_dir, jaron_path=None, recover
             eot = tok.token_to_id("<|endoftext|>")
         elif parent_hf_repo or parent_hf_revision:
             hub_repo = parent_hf_repo or TEXT_REPOS[model_size]
-            if model_size in ("50M", "98M") and hub_repo in {TEXT_REPOS["14M"], CHAT_REPOS["14M"]}:
+            if model_size in LARGE_SIZES and hub_repo in {TEXT_REPOS["14M"], CHAT_REPOS["14M"]}:
                 raise ValueError("%s instruction tuning cannot start from Bloom 0.1." % model_size)
             parent, cfg, pm, weight_path, revision = load_hub_parent(
                 api, hub_repo, token=api.token, revision=parent_hf_revision or None)
             if (parent/"tokenizer.json").is_file():
                 tok = Tokenizer.from_file(str(parent/"tokenizer.json"))
                 eot = tok.token_to_id("<|endoftext|>")
-        elif model_size in ("50M", "98M"):
+        elif model_size in LARGE_SIZES:
             parent, cfg, pm, weight_path, revision = load_hub_parent(api, TEXT_REPOS[model_size], token=api.token)
         else:
             revision = tokenizer_revision
@@ -405,10 +421,17 @@ def run_training(api, recipe, steps, repo_dir, out_dir, jaron_path=None, recover
         torch.manual_seed(seed)
         model = Bloom(cfg)
         model.load_state_dict(load_weights(weight_path,pm["weights_sha256"],model.state_dict()),strict=True)
-        if model_size in ("50M", "98M"):
+        if model_size in LARGE_SIZES:
             batch_size,grad_accum = 8,4
             lr = PRETRAIN_CONTINUE_LR if stage==PRETRAIN_CONTINUE_STAGE else 5e-5
-            params_expected = PARAM_COUNT_98M if model_size=="98M" else PARAM_COUNT_50M
+            params_expected = {"50M": PARAM_COUNT_50M, "98M": PARAM_COUNT_98M, "200M": PARAM_COUNT_200M}[model_size]
+            # Optional memory knob (e.g. small GPUs or CPU smoke tests). Keep batch x accum = 32 to match the recipe.
+            import os
+            if os.environ.get("BLOOM_SFT_BATCH"):
+                batch_size = int(os.environ["BLOOM_SFT_BATCH"])
+                grad_accum = int(os.environ.get("BLOOM_SFT_ACCUM") or max(1, 32 // batch_size))
+                if batch_size < 1 or grad_accum < 1:
+                    raise ValueError("BLOOM_SFT_BATCH and BLOOM_SFT_ACCUM must be positive.")
         else:
             batch_size,grad_accum,lr = 16,2,5e-5
             params_expected = None
@@ -497,7 +520,7 @@ def run_training(api, recipe, steps, repo_dir, out_dir, jaron_path=None, recover
                        "weights_sha256":digest})
         (out/"partial.json").write_text(json.dumps(latest,indent=2))
         print("Saved step",step,"to",out,flush=True)
-    do_locked = bool(locked_eval) and instruction and model_size=="50M"
+    do_locked = bool(locked_eval) and instruction and model_size in ("50M", "200M")
     parent_locked = None
     if do_locked:
         from bloom.policy_eval import evaluate_locked_fast
