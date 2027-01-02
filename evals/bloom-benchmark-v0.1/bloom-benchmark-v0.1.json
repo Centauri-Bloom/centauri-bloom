@@ -1,0 +1,141 @@
+{
+  "name": "Bloom Benchmark v0.1",
+  "source": "https://github.com/Centauri-Bloom/centauri-bloom/issues/21 (comment 'Bloom Benchmark v0.1 — 2026-11-25 (initial development baseline)')",
+  "rubric": "0 incorrect, 1 partial, 2 correct; 24 prompts, 48 points. Development benchmark only; never train on these answers.",
+  "baseline": {
+    "date": "2026-11-25",
+    "checkpoint": "step 18,200, 13,989,888 parameters",
+    "score": 9,
+    "max": 48,
+    "by_category": {
+      "conversation": 5,
+      "knowledge": 0,
+      "mathematics": 1,
+      "reasoning": 0,
+      "coding": 1,
+      "instructions": 2
+    }
+  },
+  "prompts": [
+    {
+      "n": 1,
+      "category": "conversation",
+      "prompt": "Hello, how are you?"
+    },
+    {
+      "n": 2,
+      "category": "conversation",
+      "prompt": "What can you help me with?"
+    },
+    {
+      "n": 3,
+      "category": "conversation",
+      "prompt": "Explain what a language model does."
+    },
+    {
+      "n": 4,
+      "category": "conversation",
+      "prompt": "Tell me something interesting about space."
+    },
+    {
+      "n": 5,
+      "category": "knowledge",
+      "prompt": "Why is the sky blue?"
+    },
+    {
+      "n": 6,
+      "category": "knowledge",
+      "prompt": "What causes the seasons on Earth?"
+    },
+    {
+      "n": 7,
+      "category": "knowledge",
+      "prompt": "What is photosynthesis?"
+    },
+    {
+      "n": 8,
+      "category": "knowledge",
+      "prompt": "What is the difference between a star and a planet?"
+    },
+    {
+      "n": 9,
+      "category": "mathematics",
+      "prompt": "What is 17 + 26?"
+    },
+    {
+      "n": 10,
+      "category": "mathematics",
+      "prompt": "What is 12 × 5?"
+    },
+    {
+      "n": 11,
+      "category": "mathematics",
+      "prompt": "What is 144 divided by 12?"
+    },
+    {
+      "n": 12,
+      "category": "mathematics",
+      "prompt": "Solve 2x + 6 = 20."
+    },
+    {
+      "n": 13,
+      "category": "reasoning",
+      "prompt": "I have five apples and give away two. How many remain?"
+    },
+    {
+      "n": 14,
+      "category": "reasoning",
+      "prompt": "All cats are mammals. Is a cat a mammal?"
+    },
+    {
+      "n": 15,
+      "category": "reasoning",
+      "prompt": "What comes next: 2, 4, 8, 16?"
+    },
+    {
+      "n": 16,
+      "category": "reasoning",
+      "prompt": "Which is heavier, a kilogram of iron or a kilogram of feathers?"
+    },
+    {
+      "n": 17,
+      "category": "coding",
+      "prompt": "Write a Python function that adds two numbers."
+    },
+    {
+      "n": 18,
+      "category": "coding",
+      "prompt": "Print the numbers 1 through 5 in Python."
+    },
+    {
+      "n": 19,
+      "category": "coding",
+      "prompt": "What does a variable do in programming?"
+    },
+    {
+      "n": 20,
+      "category": "coding",
+      "prompt": "Write a Python function that squares a number."
+    },
+    {
+      "n": 21,
+      "category": "instructions",
+      "prompt": "Reply with only the word BLUE."
+    },
+    {
+      "n": 22,
+      "category": "instructions",
+      "prompt": "List three planets."
+    },
+    {
+      "n": 23,
+      "category": "instructions",
+      "prompt": "Write exactly one sentence about the Moon."
+    },
+    {
+      "n": 24,
+      "category": "instructions",
+      "prompt": "Translate \"hello\" into Spanish."
+    }
+  ]
+}
